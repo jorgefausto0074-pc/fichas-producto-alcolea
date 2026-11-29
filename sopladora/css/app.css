@@ -383,34 +383,48 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
 .extremos .tabla-scroll { background: #fff; }
 .notas { background: #fff; border-radius: var(--radius); padding: .2rem 1rem .8rem; box-shadow: var(--shadow); }
 .resumen-scroll {
-  overflow: auto; max-width: 100%; max-height: none; min-width: 0;
+  overflow-x: auto; overflow-y: visible; max-width: 100%; max-height: none; min-width: 0;
   background: #fff; border-radius: 14px; box-shadow: var(--shadow);
 }
-.tabla.tabla-resumen { table-layout: auto; width: max-content; min-width: 100%; }
-.tabla-resumen thead th {
-  position: sticky; top: 0; background: #fff; z-index: 2;
-  font-size: .75rem; line-height: 1.2; white-space: nowrap;
+.tabla.tabla-resumen {
+  table-layout: auto; width: max-content; min-width: 100%;
+  border-collapse: separate; border-spacing: 0;
 }
-.tabla-resumen td, .tabla-resumen th { white-space: nowrap; vertical-align: middle; }
-.ref-celda { text-align: left; white-space: normal; max-width: 11rem; }
-.ref-celda .enlace-ficha { min-height: 0; white-space: normal; text-align: left; line-height: 1.2; }
-.cortes-celda { font-size: .75rem; line-height: 1.25; white-space: normal; max-width: 7.5rem; }
-.barra-zona { display: block; height: 4px; border-radius: 99px; margin-bottom: .2rem; }
+.tabla-resumen thead th {
+  background: #fff; font-size: .78rem; line-height: 1.2;
+  letter-spacing: 0; text-transform: none;
+}
+.tabla-resumen td, .tabla-resumen th { white-space: nowrap; overflow-wrap: normal; vertical-align: middle; }
+.th-grupo { text-align: center; font-weight: 800; }
+.th-grupo.g-hombro { box-shadow: inset 0 -3px 0 var(--navy); }
+.th-grupo.g-zona2 { box-shadow: inset 0 -3px 0 var(--blue); }
+.th-grupo.g-zona1 { box-shadow: inset 0 -3px 0 var(--orange); }
+.th-grupo.g-base { box-shadow: inset 0 -3px 0 var(--ice); }
+.th-sub { text-align: center; color: var(--muted); font-weight: 700; }
+.tabla-resumen .ref-celda {
+  position: sticky; left: 0; z-index: 2; background: #fff;
+  text-align: left; max-width: 12rem; white-space: normal;
+  box-shadow: 1px 0 0 var(--line);
+}
+.tabla-resumen .ref-celda .enlace-ficha,
+.tabla-resumen .codigo-mini { white-space: normal; }
+.tabla-resumen thead .ref-celda { z-index: 3; }
+.ref-celda .enlace-ficha { min-height: 44px; text-align: left; line-height: 1.2; }
+.tabla-resumen .cortes-celda { max-width: 7.5rem; white-space: normal; font-size: .78rem; }
 .mini-pct { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; margin-right: .2rem; vertical-align: middle; }
-.pct-celda { text-align: right; }
-@media (min-width: 801px) {
-  .resumen-scroll { overflow: visible; }
-  .tabla.tabla-resumen { table-layout: fixed; width: 100%; }
-  .tabla-resumen thead th { white-space: normal; top: var(--cabecera, 0); }
-  .tabla-resumen td, .tabla-resumen tbody th { white-space: normal; }
-  .ref-celda { width: 20%; }
-  .cap-celda { width: 8%; }
-  .cortes-celda { width: 14%; }
-  .th-zona, .pct-celda { width: 11%; }
+.g-celda, .pct-celda { text-align: right; }
+.btn-deshacer { min-width: 44px; min-height: 44px; padding: 0 .55rem; }
+.btn-deshacer:disabled { opacity: .38; }
+.etiq-deshacer {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);
+}
+@media (min-width: 1200px) {
+  .etiq-deshacer { position: static; width: auto; height: auto; overflow: visible; clip: auto; margin-left: .3rem; }
 }
 .bloque-gas th { background: var(--navy); color: #fff; letter-spacing: .04em; }
 .bloque-gas.sin_gas th { background: var(--blue); color: #fff; }
 .media-bloque th, .media-bloque td { background: var(--ice-soft); font-weight: 800; }
+.media-bloque .ref-celda { background: var(--ice-soft); box-shadow: 1px 0 0 var(--line); }
 .codigo-mini { display: block; font-weight: 700; color: var(--muted); font-size: .75rem; }
 .por-zonas { margin-top: 1rem; }
 .por-zonas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; min-width: 0; }
@@ -441,7 +455,9 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
   .solo-estrecho { display: inline-flex !important; }
   .wordmark { display: none; }
   .marca-r { width: 28px; height: 28px; }
-  .tab { padding: 0 .45rem; font-size: .75rem; }
+  .tab { padding: 0 .25rem; font-size: .75rem; }
+  .tabs { flex-wrap: nowrap; gap: 2px; }
+  .topbar { gap: .2rem; align-items: center; }
   .btn-icono { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.4rem; }
   .ficha-nav { flex-wrap: nowrap; align-items: center; margin-bottom: .25rem; }
   .ficha-acciones { display: flex; gap: .2rem; margin-left: auto; }
@@ -471,21 +487,23 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
   .medido input { font-size: 1.7rem; font-weight: 800; min-height: 64px; letter-spacing: -.02em; }
   .medido .juicio { font-size: 1.05rem; min-height: 1.3em; }
   .col-foto { position: static; }
-  .resumen-scroll { overflow: auto; max-height: 70vh; }
-  .tabla.tabla-resumen { table-layout: auto; width: max-content; min-width: 100%; }
-  .tabla-resumen td, .tabla-resumen th { white-space: nowrap; }
+  .resumen-scroll { overflow: auto; max-height: none; }
+  .btn-deshacer { padding: 0; }
+  .top-acciones { flex-wrap: nowrap; gap: 0; }
   .comparar-grid { grid-template-columns: minmax(0, 1fr); }
   .rejilla { grid-template-columns: minmax(0, 1fr); }
   .tabla th, .tabla td { padding: .4rem .3rem; font-size: .78rem; }
   .tarjeta-patron { padding: .75rem .5rem .7rem; }
   .tabla thead th { overflow-wrap: normal; }
   .num { white-space: normal; }
+  .tabla-resumen .num, .tabla-resumen th, .tabla-resumen td { white-space: nowrap; overflow-wrap: normal; }
+  .tabla-resumen .ref-celda { max-width: 8.2rem; }
   .gramos, .cmp-nombre, .leyenda-fila { overflow-wrap: anywhere; }
   .gate-bottles, .portada-botella { display: none; }
   .gate-photo { width: 100%; height: 34%; bottom: auto; clip-path: ellipse(90% 100% at 50% 0%); }
   .login { align-items: end; }
   .login-card { margin-top: 22vh; }
-  .topbar { align-items: stretch; min-width: 0; }
+  .topbar { min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

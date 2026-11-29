@@ -55,7 +55,98 @@ for (const [id, texto] of Object.entries(memoria.gramajes || {})) {
 }
 
 const urls = new Map();
+const pilaDeshacer = [];
+let restaurando = false;
+let pasoEnEsteGiro = false;
 let entradaIniciada = false;
+
+function capturarPaso() {
+  return {
+    hash: location.hash || '#/',
+    q: state.q,
+    gas: state.gas,
+    capacidad: state.capacidad,
+    soloFavoritos: state.soloFavoritos,
+    gramajes: [...state.gramajes.entries()],
+    memoria: JSON.parse(JSON.stringify({
+      gramajes: memoria.gramajes || {},
+      historial: memoria.historial || [],
+      favoritos: memoria.favoritos || [],
+      medidos: memoria.medidos || {},
+      modoLinea: Boolean(memoria.modoLinea),
+      comparar: memoria.comparar || [],
+      ajustes: memoria.ajustes || {},
+      turno: memoria.turno || [],
+    })),
+  };
+}
+
+function recordarPaso() {
+  if (restaurando || pasoEnEsteGiro || !state.doc) return;
+  pasoEnEsteGiro = true;
+  queueMicrotask(() => { pasoEnEsteGiro = false; });
+  pilaDeshacer.push(capturarPaso());
+  if (pilaDeshacer.length > 30) pilaDeshacer.shift();
+  actualizarDeshacer();
+}
+
+function actualizarDeshacer() {
+  const boton = document.querySelector('.btn-deshacer');
+  if (boton) boton.disabled = pilaDeshacer.length === 0;
+}
+
+function recordarCampo(ev) {
+  const nodo = ev.currentTarget;
+  if (nodo.dataset.paso) return;
+  nodo.dataset.paso = '1';
+  recordarPaso();
+}
+
+function turnoExportadoQueSePierde(turnoNuevo) {
+  const ids = new Set((turnoNuevo || []).filter((f) => f.id).map((f) => f.id));
+  return (memoria.turno || []).filter((f) => f.exportado && f.id && !ids.has(f.id));
+}
+
+function deshacer() {
+  if (!pilaDeshacer.length || restaurando) return;
+  const snap = pilaDeshacer.pop();
+  const perdidos = turnoExportadoQueSePierde(snap.memoria.turno);
+  if (perdidos.length && !window.confirm('Hay mediciones del turno ya exportadas. ¿Deshacer también las quita del registro?')) {
+    const quedan = new Set(perdidos.map((f) => f.id));
+    snap.memoria.turno = [
+      ...perdidos,
+      ...(snap.memoria.turno || []).filter((f) => !quedan.has(f.id)),
+    ];
+  }
+  restaurando = true;
+  clearTimeout(historialTimer);
+  state.q = snap.q;
+  state.gas = snap.gas;
+  state.capacidad = snap.capacidad;
+  state.soloFavoritos = snap.soloFavoritos;
+  state.gramajes = new Map(snap.gramajes);
+  Object.assign(memoria, snap.memoria);
+  guardarMemoria(memoria);
+  const hash = snap.hash || '#/';
+  if ((location.hash || '#/') !== hash) location.hash = hash;
+  else pintar();
+  restaurando = false;
+  actualizarDeshacer();
+}
+
+function botonDeshacer() {
+  return el('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-deshacer',
+    'aria-label': 'Deshacer',
+    title: 'Deshacer (Ctrl+Z)',
+    disabled: pilaDeshacer.length ? null : true,
+    onclick: () => deshacer(),
+  }, [
+    el('span', { 'aria-hidden': 'true' }, '↶'),
+    el('span', { class: 'etiq-deshacer' }, 'Deshacer'),
+  ]);
+}
 
 function edicionTexto() {
   const meta = state.doc?.meta || {};
@@ -124,8 +215,11 @@ function ruta() {
 }
 
 function ir(hash) {
-  if (location.hash === hash) pintar();
-  else location.hash = hash;
+  if ((location.hash || '#/') === hash) pintar();
+  else {
+    recordarPaso();
+    location.hash = hash;
+  }
 }
 
 function logo(clase) {
@@ -395,11 +489,13 @@ function cabecera() {
       }, 'Comparar'),
     ]),
     el('div', { class: 'top-acciones' }, [
+      botonDeshacer(),
       el('button', {
         type: 'button',
         class: 'btn btn-ghost solo-ancho',
         'aria-pressed': memoria.modoLinea ? 'true' : 'false',
         onclick: () => {
+          recordarPaso();
           memoria.modoLinea = !memoria.modoLinea;
           guardarMemoria(memoria);
           pintar();
@@ -428,6 +524,7 @@ function cabecera() {
           class: 'btn btn-ghost',
           'aria-pressed': memoria.modoLinea ? 'true' : 'false',
           onclick: () => {
+            recordarPaso();
             memoria.modoLinea = !memoria.modoLinea;
             guardarMemoria(memoria);
             pintar();
@@ -475,9 +572,11 @@ function vistaLista() {
         value: state.q,
         autocomplete: 'off',
         oninput: (ev) => {
+          recordarCampo(ev);
           state.q = ev.target.value;
           actualizarListado();
         },
+        onfocusout: (ev) => { delete ev.currentTarget.dataset.paso; },
       }),
     ]),
     filtros(),
@@ -559,7 +658,7 @@ function filtros() {
     type: 'button',
     class: valor === op.id ? 'chip activo' : 'chip',
     'aria-pressed': valor === op.id ? 'true' : 'false',
-    onclick: () => { set(op.id); pintar(); },
+    onclick: () => { recordarPaso(); set(op.id); pintar(); },
   }, op.texto)));
   return el('div', { class: 'filtros no-print' }, [
     grupo('Gas', state.gas, [
@@ -575,7 +674,7 @@ function filtros() {
       type: 'button',
       class: state.soloFavoritos ? 'chip activo' : 'chip',
       'aria-pressed': state.soloFavoritos ? 'true' : 'false',
-      onclick: () => { state.soloFavoritos = !state.soloFavoritos; pintar(); },
+      onclick: () => { recordarPaso(); state.soloFavoritos = !state.soloFavoritos; pintar(); },
     }, 'Favoritos'),
   ]);
 }
@@ -1019,16 +1118,19 @@ function calculadora(ficha, texto, preparada) {
             placeholder: 'Por ejemplo 40,4',
             value: texto,
             oninput: (ev) => {
+              recordarCampo(ev);
               state.gramajes.set(ficha.id, ev.target.value);
               recordarGramaje(memoria, ficha.id, ev.target.value);
               const caja = document.getElementById('resultado-gramaje');
               if (caja) rellenarResultado(caja, ficha, preparada);
             },
+            onfocusout: (ev) => { delete ev.currentTarget.dataset.paso; },
           }),
           el('button', {
             type: 'button',
             class: 'btn btn-ghost',
             onclick: () => {
+              recordarPaso();
               state.gramajes.delete(ficha.id);
               recordarGramaje(memoria, ficha.id, '');
               const campo = document.getElementById('nuevo-gramaje');
@@ -1044,7 +1146,7 @@ function calculadora(ficha, texto, preparada) {
         el('label', { for: 'ajuste-zona' }, 'Zona que se fija'),
         el('select', {
           id: 'ajuste-zona',
-          onchange: () => actualizar(),
+          onchange: () => { recordarPaso(); actualizar(); },
         }, preparada.zonas.map((z) => el('option', { value: z.clave, selected: z.clave === guardado.zona }, z.nombre))),
         el('div', { class: 'chips', role: 'group', 'aria-label': 'Unidad del ajuste' }, [
           el('button', {
@@ -1053,6 +1155,7 @@ function calculadora(ficha, texto, preparada) {
             'data-modo-ajuste': 'pct',
             'aria-pressed': (guardado.modo || 'pct') === 'pct' ? 'true' : 'false',
             onclick: (ev) => {
+              recordarPaso();
               ev.currentTarget.parentElement.querySelectorAll('[data-modo-ajuste]').forEach((b) => {
                 b.classList.toggle('activo', b === ev.currentTarget);
                 b.setAttribute('aria-pressed', b === ev.currentTarget ? 'true' : 'false');
@@ -1066,6 +1169,7 @@ function calculadora(ficha, texto, preparada) {
             'data-modo-ajuste': 'gramos',
             'aria-pressed': guardado.modo === 'gramos' ? 'true' : 'false',
             onclick: (ev) => {
+              recordarPaso();
               ev.currentTarget.parentElement.querySelectorAll('[data-modo-ajuste]').forEach((b) => {
                 b.classList.toggle('activo', b === ev.currentTarget);
                 b.setAttribute('aria-pressed', b === ev.currentTarget ? 'true' : 'false');
@@ -1081,12 +1185,14 @@ function calculadora(ficha, texto, preparada) {
           autocomplete: 'off',
           placeholder: '37 o 12',
           value: guardado.texto || '',
-          oninput: () => actualizar(true),
+          oninput: (ev) => { recordarCampo(ev); actualizar(true); },
+          onfocusout: (ev) => { delete ev.currentTarget.dataset.paso; },
         }),
         el('button', {
           type: 'button',
           class: 'btn btn-ghost',
           onclick: () => {
+            recordarPaso();
             const campo = document.getElementById('ajuste-valor');
             if (campo) campo.value = '';
             aplicarAjuste(ficha, preparada, null);
@@ -1209,32 +1315,56 @@ function textoCortesCompacto(cortes) {
   return `${cuerpo} cm`;
 }
 
+function celdasZona(gramos, pct, clave) {
+  if (gramos == null && pct == null) {
+    return [el('td', { class: 'num g-celda' }, '—'), el('td', { class: 'num pct-celda' }, '—')];
+  }
+  return [
+    el('td', { class: 'num g-celda', 'data-gramos': gramos == null ? '' : String(gramos) }, gramos == null ? '—' : formatoGramos(gramos)),
+    celdaPct(pct, clave),
+  ];
+}
+
 function vistaMedias() {
   const bloques = filasResumen(state.doc);
+  const columnas = 4 + COLUMNAS_RESUMEN.length * 2;
   const sec = el('section', { class: 'medias' }, [
     el('h1', {}, 'Resumen medidas'),
-    el('p', { class: 'lead' }, 'Cada porcentaje es el medio de la zona partido por la suma de los medios de esa ficha. Las distancias de corte están en cm.'),
+    el('p', { class: 'lead' }, 'Cada zona muestra su medio en gramos y el porcentaje sobre la suma de los medios. Las distancias de corte están en cm.'),
   ]);
   const tabla = el('table', { class: 'tabla tabla-resumen' });
-  tabla.append(el('caption', { class: 'sr' }, 'Resumen de medidas, con gas y sin gas'));
-  tabla.append(el('thead', {}, [el('tr', {}, [
-    el('th', { scope: 'col' }, 'Referencia'),
-    el('th', { scope: 'col' }, 'Capacidad'),
-    el('th', { scope: 'col' }, 'Gramaje'),
-    el('th', { scope: 'col' }, 'Cortes'),
-    ...COLUMNAS_RESUMEN.map((col) => el('th', { scope: 'col', class: 'th-zona' }, [
-      el('span', { class: `barra-zona zona-${col.id}` }),
-      col.titulo,
+  tabla.append(el('caption', { class: 'sr' }, 'Resumen de medidas, con gas y sin gas, peso y porcentaje por zona'));
+  tabla.append(el('thead', {}, [
+    el('tr', {}, [
+      el('th', { scope: 'col', rowspan: '2', class: 'ref-celda' }, 'Referencia'),
+      el('th', { scope: 'col', rowspan: '2' }, 'Capacidad'),
+      el('th', { scope: 'col', rowspan: '2' }, 'Gramaje'),
+      el('th', { scope: 'col', rowspan: '2' }, 'Cortes'),
+      ...COLUMNAS_RESUMEN.map((col) => el('th', {
+        scope: 'colgroup',
+        colspan: '2',
+        class: `th-grupo g-${col.id}`,
+      }, col.titulo)),
+    ]),
+    el('tr', {}, COLUMNAS_RESUMEN.flatMap(() => [
+      el('th', { scope: 'col', class: 'th-sub' }, 'Peso (g)'),
+      el('th', { scope: 'col', class: 'th-sub' }, '%'),
     ])),
-  ])]));
+  ]));
   const cuerpo = el('tbody');
   for (const bloque of bloques) {
     cuerpo.append(el('tr', { class: `bloque-gas ${bloque.gas}` }, [
-      el('th', { scope: 'row', colspan: String(4 + COLUMNAS_RESUMEN.length) }, bloque.titulo.toUpperCase()),
+      el('th', { scope: 'row', colspan: String(columnas) }, bloque.titulo.toUpperCase()),
     ]));
     for (const fila of bloque.filas) {
-      const suma = fila.pct.reduce((s, v) => s + (v || 0), 0);
-      cuerpo.append(el('tr', { 'data-resumen': fila.id, 'data-suma-pct': String(suma) }, [
+      const sumaPct = fila.pct.reduce((s, v) => s + (v || 0), 0);
+      const sumaG = fila.gramos.reduce((s, v) => s + (v || 0), 0);
+      cuerpo.append(el('tr', {
+        'data-resumen': fila.id,
+        'data-suma-pct': String(sumaPct),
+        'data-suma-g': String(sumaG),
+        'data-gramaje': String(fila.gramajeC),
+      }, [
         el('th', { scope: 'row', class: 'ref-celda' }, [
           el('button', { type: 'button', class: 'enlace-ficha', onclick: () => ir(`#/ficha/${fila.id}`) }, fila.nombre),
           el('span', { class: 'codigo-mini' }, fila.codigo),
@@ -1242,23 +1372,28 @@ function vistaMedias() {
         el('td', { class: 'cap-celda' }, textoCapacidad(fila.capacidad)),
         el('td', { class: 'num' }, `${formatoGramos(fila.gramajeC)} g`),
         el('td', { class: 'cortes-celda' }, textoCortesCompacto(fila.cortes)),
-        ...fila.pct.map((v, i) => celdaPct(v, COLUMNAS_RESUMEN[i].id)),
+        ...COLUMNAS_RESUMEN.flatMap((col, i) => celdasZona(fila.gramos[i], fila.pct[i], col.id)),
       ]));
     }
     cuerpo.append(el('tr', { class: 'media-bloque' }, [
-      el('th', { scope: 'row' }, `Media · ${bloque.n} ${bloque.n === 1 ? 'ficha' : 'fichas'}`),
+      el('th', { scope: 'row', class: 'ref-celda' }, `Media · ${bloque.n} ${bloque.n === 1 ? 'ficha' : 'fichas'}`),
       el('td', {}, '—'),
       el('td', {}, '—'),
       el('td', {}, '—'),
-      ...bloque.media.map((m) => (m
-        ? el('td', { class: 'num' }, `${formatoPct(m.media)} · ${m.n}`)
-        : el('td', { class: 'num' }, '—'))),
+      ...COLUMNAS_RESUMEN.flatMap((_, i) => {
+        const g = bloque.mediaGramos[i];
+        const p = bloque.media[i];
+        return [
+          el('td', { class: 'num' }, g ? formatoGramos(g.media) : '—'),
+          el('td', { class: 'num' }, p ? `${formatoPct(p.media)} · ${p.n}` : '—'),
+        ];
+      }),
     ]));
   }
   tabla.append(cuerpo);
   sec.append(
     el('div', { class: 'resumen-scroll' }, [tabla]),
-    el('p', { class: 'hint' }, 'La media de cada bloque sale de las fichas que tienen esa zona. Una celda vacía, con raya, es una zona que esa ficha no usa. Pulsa el nombre para abrir la ficha.'),
+    el('p', { class: 'hint' }, 'La suma de los pesos de la fila es el gramaje. Una raya es una zona que esa ficha no usa. Pulsa el nombre para abrir la ficha.'),
   );
   return sec;
 }
@@ -1291,6 +1426,13 @@ window.addEventListener('beforeinstallprompt', (ev) => {
 
 window.addEventListener('hashchange', () => {
   if (state.doc) pintar();
+});
+window.addEventListener('keydown', (ev) => {
+  if (!state.doc || ev.shiftKey || ev.altKey) return;
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) {
+    ev.preventDefault();
+    deshacer();
+  }
 });
 window.addEventListener('resize', () => {
   if (state.doc) medirCabecera();
@@ -1367,6 +1509,7 @@ function pesosMedidos(ficha, preparada, nuevo) {
           value: guardado,
           'aria-label': `Peso medido de ${z.nombre}`,
           oninput: (ev) => {
+            recordarCampo(ev);
             memoria.medidos[ficha.id] = memoria.medidos[ficha.id] || {};
             memoria.medidos[ficha.id][z.clave] = ev.target.value;
             guardarMemoria(memoria);
@@ -1377,6 +1520,7 @@ function pesosMedidos(ficha, preparada, nuevo) {
             document.querySelector('details.extremos')?.classList.toggle('alerta', extremosAlerta(ficha, preparada, nuevo));
           },
           onchange: (ev) => anotarPeso(ficha, z, ev.target.value, lim),
+          onfocusout: (ev) => { delete ev.currentTarget.dataset.paso; },
         }),
         el('span', { class: 'juicio' }, textoJuicio(juicio)),
       ]);
@@ -1417,6 +1561,8 @@ function anotarPeso(ficha, zona, texto, lim) {
   const pedido = textoACentesimas(texto);
   if (!pedido.ok || pedido.parcial) return;
   const anotada = anotarMedicion(memoria, {
+    id: `${Date.now().toString(36)}-${ficha.id}-${zona.clave}`,
+    exportado: false,
     fecha: fechaMadrid(),
     fichaId: ficha.id,
     codigo: ficha.ficha_codigo,
@@ -1496,12 +1642,15 @@ function vistaTurno() {
 }
 
 function exportarTurno() {
+  for (const fila of memoria.turno || []) fila.exportado = true;
+  guardarMemoria(memoria);
   descargarTexto('registro-turno.csv', `\uFEFF${csvTurno(memoria.turno || [])}`);
 }
 
 function pedirBorrarTurno() {
   if (!(memoria.turno || []).length) return;
   if (!window.confirm('¿Borrar todo el registro del turno?')) return;
+  recordarPaso();
   borrarTurno(memoria);
   if (ruta().vista === 'turno') pintar();
   else refrescarRegistro();
@@ -1552,6 +1701,7 @@ function itemHistorial(h, i) {
       type: 'button',
       class: 'btn btn-ghost',
       onclick: () => {
+        recordarPaso();
         state.gramajes.set(h.fichaId, String(h.n).replace('.', ','));
         recordarGramaje(memoria, h.fichaId, state.gramajes.get(h.fichaId));
         guardarAjuste(memoria, h.fichaId, h.ajuste || null);
@@ -1561,7 +1711,7 @@ function itemHistorial(h, i) {
     el('button', {
       type: 'button',
       class: 'btn btn-ghost',
-      onclick: () => { borrarHistorial(memoria, i); pintar(); },
+      onclick: () => { recordarPaso(); borrarHistorial(memoria, i); pintar(); },
     }, 'Borrar'),
   ]);
 }
@@ -1579,7 +1729,7 @@ function refrescarHistorial(raiz) {
       type: 'button',
       class: 'btn btn-ghost',
       'data-borrar-historial': '1',
-      onclick: () => { borrarHistorial(memoria, null); pintar(); },
+      onclick: () => { recordarPaso(); borrarHistorial(memoria, null); pintar(); },
     }, 'Borrar historial'));
   }
 }
@@ -1624,6 +1774,7 @@ async function compartirResultado(botella, ficha, preparada) {
 }
 
 function alternarFavorito(id) {
+  recordarPaso();
   const i = memoria.favoritos.indexOf(id);
   if (i >= 0) memoria.favoritos.splice(i, 1);
   else memoria.favoritos.push(id);
@@ -1632,6 +1783,7 @@ function alternarFavorito(id) {
 }
 
 function alternarComparar(id) {
+  recordarPaso();
   const i = memoria.comparar.indexOf(id);
   if (i >= 0) memoria.comparar.splice(i, 1);
   else memoria.comparar = [...memoria.comparar, id].slice(-2);
@@ -1640,12 +1792,14 @@ function alternarComparar(id) {
 }
 
 function quitarDeComparacion(id) {
+  recordarPaso();
   quitarComparada(memoria, id);
   if (ruta().vista === 'comparar') pintar();
   else ir('#/comparar');
 }
 
 function vaciarDeComparacion() {
+  recordarPaso();
   vaciarComparacion(memoria);
   pintar();
 }

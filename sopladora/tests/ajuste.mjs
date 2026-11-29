@@ -100,12 +100,17 @@ for (const bloque of bloques) {
   ok(bloque.n === bloque.filas.length, 'la media dice de cuántas fichas sale');
   for (const fila of bloque.filas) {
     const suma = fila.pct.reduce((s, v) => s + (v || 0), 0);
+    const sumaG = fila.gramos.reduce((s, v) => s + (v || 0), 0);
     ok(suma === 10000, `${fila.codigo} suma 100,00`);
+    ok(sumaG === fila.gramajeC, `${fila.codigo} la suma de los medios es el gramaje`);
+    ok(fila.gramos.every((g, i) => (g == null) === (fila.pct[i] == null)), `${fila.codigo} el peso y el % van juntos`);
   }
 }
 const sin = bloques[1].filas[0];
 ok(sin.pct[1] == null && sin.pct[2] == null, 'la ficha sin zona 2 ni zona 1 deja esas celdas vacías');
+ok(sin.gramos[1] == null && sin.gramos[2] == null, 'las zonas vacías tampoco llevan gramos');
 ok(sin.pct[0] != null && sin.pct[3] != null, 'el cuerpo entra en Hombro y el fondo en su columna');
+ok(sin.gramos[0] === 1100 && sin.gramos[3] === 900, 'el resumen usa el medio real de cada zona');
 
 globalThis.localStorage = {
   dato: null,

@@ -175,13 +175,19 @@ export const COLUMNAS_RESUMEN = [
   { id: 'base', titulo: 'Fondo / Base' },
 ];
 
+function celdaDeColumna(porClave, id) {
+  if (id === 'hombro') return porClave.hombro || porClave.cuerpo || null;
+  return porClave[id] || null;
+}
+
 function pctDeColumna(porClave, id) {
-  if (id === 'hombro') {
-    if (porClave.hombro != null) return porClave.hombro;
-    if (porClave.cuerpo != null) return porClave.cuerpo;
-    return null;
-  }
-  return porClave[id] == null ? null : porClave[id];
+  const celda = celdaDeColumna(porClave, id);
+  return celda ? celda.pct : null;
+}
+
+function gramosDeColumna(porClave, id) {
+  const celda = celdaDeColumna(porClave, id);
+  return celda ? celda.gramos : null;
 }
 
 export function filasResumen(doc) {
@@ -196,7 +202,9 @@ export function filasResumen(doc) {
       for (const ficha of botella.fichas || []) {
         const preparada = prepararFicha(ficha);
         const porClave = {};
-        preparada.zonas.forEach((z, i) => { porClave[z.clave] = preparada.pct[i]; });
+        preparada.zonas.forEach((z, i) => {
+          porClave[z.clave] = { pct: preparada.pct[i], gramos: z.medioC };
+        });
         filas.push({
           id: ficha.id,
           nombre: botella.nombre,
@@ -205,16 +213,24 @@ export function filasResumen(doc) {
           gramajeC: preparada.sumaC,
           cortes: Array.isArray(ficha.cortes_cm) ? ficha.cortes_cm : [],
           pct: COLUMNAS_RESUMEN.map((col) => pctDeColumna(porClave, col.id)),
+          gramos: COLUMNAS_RESUMEN.map((col) => gramosDeColumna(porClave, col.id)),
         });
       }
     }
-    const media = COLUMNAS_RESUMEN.map((_, i) => {
-      const vals = filas.map((f) => f.pct[i]).filter((v) => v != null);
+    const mediaDe = (campo) => COLUMNAS_RESUMEN.map((_, i) => {
+      const vals = filas.map((f) => f[campo][i]).filter((v) => v != null);
       if (!vals.length) return null;
       const suma = vals.reduce((a, b) => a + b, 0);
       return { media: Math.round(suma / vals.length), n: vals.length };
     });
-    return { gas: bloque.gas, titulo: bloque.titulo, filas, n: filas.length, media };
+    return {
+      gas: bloque.gas,
+      titulo: bloque.titulo,
+      filas,
+      n: filas.length,
+      media: mediaDe('pct'),
+      mediaGramos: mediaDe('gramos'),
+    };
   }).filter((b) => b.n > 0);
 }
 
