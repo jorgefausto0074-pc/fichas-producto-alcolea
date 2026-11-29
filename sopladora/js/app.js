@@ -182,6 +182,8 @@ function limpiarUrls() {
 }
 
 function urlImagen(botella) {
+  const sustituta = plano.botellas?.[botella.id]?.foto;
+  if (sustituta) return sustituta;
   const h = botella.imagen_sha256;
   if (!h || !state.imagenes?.[h]) return '';
   if (urls.has(h)) return urls.get(h);
@@ -881,13 +883,17 @@ function textoMm(n) {
 }
 
 function alturasVisor(botella, preparada) {
-  const limites = botella.zonas_en_foto?.limites_pct;
-  const orden = botella.zonas_en_foto?.orden || [];
   const claves = preparada.zonas.map((z) => z.clave);
-  const medido = Array.isArray(limites)
+  const medidas = plano.botellas?.[botella.id]?.limites_pct;
+  const propias = Array.isArray(medidas) && medidas.length === claves.length + 1;
+  const limites = propias ? medidas : botella.zonas_en_foto?.limites_pct;
+  const orden = botella.zonas_en_foto?.orden || [];
+  const medido = propias || (
+    Array.isArray(limites)
     && limites.length === claves.length + 1
     && orden.length === claves.length
-    && orden.every((c, i) => c === claves[i]);
+    && orden.every((c, i) => c === claves[i])
+  );
   if (medido) return claves.map((_, i) => limites[i + 1] - limites[i]);
   return claves.map(() => 100 / claves.length);
 }

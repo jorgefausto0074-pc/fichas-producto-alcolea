@@ -1,4 +1,4 @@
-const SHELL = 'sopladora-shell-v14';
+const SHELL = 'sopladora-shell-v15';
 const DATOS = 'sopladora-datos-v1';
 const BASE = new URL('./', self.location);
 
@@ -17,6 +17,9 @@ const SHELL_FILES = [
   'js/sesion.js',
   'manifest.webmanifest',
   'maquetacion.json',
+  'fotos/15L-estandar.png',
+  'fotos/2L-martine.png',
+  'fotos/valencia-05L.png',
   'js/maqueta.js',
   'icons/icon-192.png',
   'icons/icon-512.png',
