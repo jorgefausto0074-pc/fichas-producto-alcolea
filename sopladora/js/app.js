@@ -1385,7 +1385,7 @@ function vistaMedias() {
         const p = bloque.media[i];
         return [
           el('td', { class: 'num' }, g ? formatoGramos(g.media) : '—'),
-          el('td', { class: 'num' }, p ? `${formatoPct(p.media)} · ${p.n}` : '—'),
+          el('td', { class: 'num' }, p ? formatoPct(p.media) : '—'),
         ];
       }),
     ]));
