@@ -1397,8 +1397,20 @@ function vistaMedias() {
     ]));
   }
   tabla.append(cuerpo);
+  const scroll = el('div', { class: 'resumen-scroll' }, [tabla]);
+  const aviso = el('p', { class: 'aviso-desliza' }, 'desliza →');
+  const marco = el('div', { class: 'resumen-marco' }, [scroll, aviso]);
+  const marcarDeslizar = () => {
+    const sobra = scroll.scrollWidth > scroll.clientWidth + 2;
+    const alFinal = !sobra || scroll.scrollLeft + scroll.clientWidth >= scroll.scrollWidth - 2;
+    marco.classList.toggle('al-final', alFinal);
+    if (!sobra) aviso.hidden = true;
+    if (scroll.scrollLeft > 8) marco.classList.add('deslizado');
+  };
+  scroll.addEventListener('scroll', marcarDeslizar);
+  requestAnimationFrame(marcarDeslizar);
   sec.append(
-    el('div', { class: 'resumen-scroll' }, [tabla]),
+    marco,
     el('p', { class: 'hint' }, 'La suma de los pesos de la fila es el gramaje. Una raya es una zona que esa ficha no usa. Pulsa el nombre para abrir la ficha.'),
   );
   return sec;
@@ -1586,32 +1598,36 @@ function filasTurno(fichaId) {
   return fichaId ? lista.slice(0, 8) : lista;
 }
 
-function filaRegistro(f) {
-  return el('div', { class: 'registro-fila' }, [
-    el('span', { class: 'registro-fecha' }, f.fecha),
-    el('strong', {}, `${f.codigo} · ${f.zona}`),
-    el('span', {}, `${f.peso} g · ${f.juicio}`),
-  ]);
-}
-
-function listaRegistro(fichaId) {
+function tablaRegistro(fichaId) {
   const filas = filasTurno(fichaId);
   if (!filas.length) {
     const msg = fichaId
       ? 'Esta ficha todavía no tiene mediciones en el turno.'
       : 'Todavía no hay mediciones en este turno.';
-    return [el('p', { class: 'hint' }, msg)];
+    return el('p', { class: 'hint' }, msg);
   }
-  return filas.map(filaRegistro);
+  const tabla = el('table', { class: 'tabla tabla-turno' });
+  tabla.append(el('thead', {}, [
+    el('tr', {}, ['Fecha', 'Ficha', 'Zona', 'Peso (g)', 'Juicio'].map((t) => el('th', { scope: 'col' }, t))),
+  ]));
+  const cuerpo = el('tbody');
+  for (const f of filas) {
+    cuerpo.append(el('tr', {}, [
+      el('td', {}, f.fecha),
+      el('td', {}, f.codigo),
+      el('td', {}, f.zona),
+      el('td', { class: 'num' }, f.peso),
+      el('td', {}, f.juicio),
+    ]));
+  }
+  tabla.append(cuerpo);
+  return el('div', { class: 'tabla-scroll' }, [tabla]);
 }
 
 function refrescarRegistro() {
   document.querySelectorAll('[data-registro-lista]').forEach((nodo) => {
-    const filtro = nodo.dataset.registroLista || '';
-    nodo.replaceChildren(...listaRegistro(filtro));
+    nodo.replaceChildren(tablaRegistro(nodo.dataset.registroLista || ''));
   });
-  const csv = csvTurno(memoria.turno || []);
-  document.querySelectorAll('[data-csv-turno]').forEach((pre) => { pre.textContent = csv; });
 }
 
 function accionesTurno() {
@@ -1624,9 +1640,8 @@ function accionesTurno() {
 function bloqueRegistro(fichaId) {
   return [
     accionesTurno(),
-    el('div', { 'data-registro-lista': fichaId || '', class: 'registro-lista' }, listaRegistro(fichaId)),
-    el('p', { class: 'hint no-print' }, 'El CSV usa punto y coma y coma decimal, para Excel en español.'),
-    el('pre', { class: 'csv-vista', 'data-csv-turno': '1' }, csvTurno(memoria.turno || [])),
+    el('div', { 'data-registro-lista': fichaId || '', class: 'registro-lista' }, [tablaRegistro(fichaId)]),
+    el('p', { class: 'hint no-print' }, 'El CSV, con punto y coma y coma decimal, se genera al exportar.'),
   ];
 }
 
