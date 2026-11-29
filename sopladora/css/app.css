@@ -134,9 +134,11 @@ a { color: var(--blue); }
 
 .shell { max-width: 1120px; margin: 0 auto; padding: 0 14px 40px; min-width: 0; }
 .topbar {
-  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
-  background: rgba(243, 246, 251, .92); backdrop-filter: blur(10px);
-  padding: .7rem 0; margin-bottom: .6rem; border-bottom: 1px solid transparent;
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  background: #f3f6fb;
+  backdrop-filter: none;
+  padding: .7rem 14px 1rem; margin: 0 -14px .2rem;
+  border-bottom: 1px solid var(--line);
 }
 .marca { display: flex; align-items: center; gap: .55rem; margin-right: auto; }
 .marca-r { width: 36px; height: 36px; object-fit: contain; }
@@ -460,7 +462,7 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
 
 @media (max-width: 800px) {
   .ficha-grid { display: flex; flex-direction: column; }
-  .topbar { flex-wrap: nowrap; align-items: center; padding: .25rem 0; gap: .35rem; }
+  .topbar { flex-wrap: nowrap; align-items: center; padding: .25rem 14px; gap: .35rem; }
   .marca-sub, .tab-largo, .solo-ancho { display: none !important; }
   .tab-corto, .ico-nav { display: inline !important; }
   .solo-estrecho { display: inline-flex !important; }
@@ -544,15 +546,23 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
   to { opacity: 1; transform: none; }
 }
 .franja.semaforo-dentro { box-shadow: inset 0 0 0 4px var(--blue); }
-.franja.semaforo-dentro strong,
-.franja.semaforo-fuera strong,
-.franja.semaforo-extremo strong { font-size: 1.35rem; }
 .franja.semaforo-fuera { background: var(--orange); color: var(--navy); }
 .franja.semaforo-extremo {
   background: var(--navy); color: #fff;
   outline: 5px solid var(--orange); outline-offset: -8px;
   box-shadow: inset 0 0 0 6px var(--orange);
 }
+.franja-medida {
+  display: inline-block; margin-top: .12rem; padding: .08rem .4rem;
+  border-radius: 999px; font-size: .68rem; font-weight: 800; line-height: 1.2;
+  max-width: 100%; box-shadow: 0 0 0 2px #fff;
+}
+.franja-medida.dentro { background: var(--blue); color: #fff; }
+.franja-medida.fuera { background: var(--orange); color: var(--navy); }
+.franja-medida.extremo { background: var(--navy); color: #fff; border: 2px solid var(--orange); }
+body.noche .franja-medida.dentro { background: var(--blue); color: #fff; }
+body.noche .franja-medida.fuera { background: var(--orange); color: var(--navy); }
+body.noche .franja-medida.extremo { background: var(--navy); color: #fff; border: 2px solid var(--orange); }
 .franja.parpadea { animation: parpadeo .4s ease 2; }
 @keyframes parpadeo {
   0%, 100% { outline-color: var(--orange); }
@@ -568,7 +578,7 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
   from { transform: scale(.86); }
   to { transform: scale(1); }
 }
-.medido input.crece, .franja strong.crece { display: inline-block; transform-origin: left center; }
+.medido input.crece, .franja-medida.crece { display: inline-block; transform-origin: left center; }
 
 .pista-ficha { display: none; }
 .salir-bascula {
@@ -628,7 +638,7 @@ body.bascula .franja strong { font-size: 1.25rem; }
 .barra-turno i { height: 100%; }
 
 body.noche { background: var(--navy); color: #fff; }
-body.noche .topbar { background: rgba(7, 26, 64, .94); color: #fff; }
+body.noche .topbar { background: #071A40; color: #fff; backdrop-filter: none; border-bottom-color: rgba(177, 220, 237, .35); }
 body.noche .wordmark, body.noche h1, body.noche h2, body.noche .codigo,
 body.noche .lead, body.noche .hint, body.noche .marca-sub, body.noche .kicker,
 body.noche .pie, body.noche .tabla th, body.noche .tabla td { color: #fff; }
@@ -668,6 +678,7 @@ body.noche .cifra-turno.extremo { background: var(--navy); border: 4px solid var
 
 @media (max-width: 800px) {
   .pista-ficha { display: block; }
+  .franja-medida { font-size: .6rem; padding: .04rem .28rem; }
   .cifras-turno, .fila-turno, body.bascula .ficha-grid { grid-template-columns: minmax(0, 1fr); }
   body.bascula .medido input { font-size: 2.2rem; }
 }
@@ -706,7 +717,8 @@ body.noche .cifra-turno.extremo { background: var(--navy); border: 4px solid var
   body.hoja-puesto .cortes,
   body.hoja-puesto .lead,
   body.hoja-puesto .pie,
-  body.hoja-puesto .extremos { display: none !important; }
+  body.hoja-puesto .extremos,
+  body.hoja-puesto .franja-medida { display: none !important; }
   body.hoja-puesto .visor { max-width: 120mm; margin: 0 0 4mm; }
   body.hoja-puesto .foto,
   body.hoja-puesto .visor .foto { max-height: 105mm; }

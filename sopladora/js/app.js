@@ -1008,7 +1008,8 @@ function columnaFoto(botella, ficha, preparada, nuevo) {
       style: `height:${alto}%;flex:none;--i:${i}`,
     }, [
       el('span', { class: 'franja-nombre' }, z.nombre),
-      el('strong', { 'data-peso': String(i) }, `${formatoGramos(medidoOk ? pedido.centesimas : (nuevo ? nuevo.filas[i].medioC : z.medioC))} g`),
+      el('strong', { 'data-peso': String(i) }, `${formatoGramos(z.medioC)} g`),
+      medidoOk ? el('span', { class: `franja-medida ${juicio}` }, `Medido ${formatoGramos(pedido.centesimas)} g`) : null,
       textoGrueso(z) || null,
     ]);
   };
@@ -1664,6 +1665,21 @@ function pulso(nodo) {
   nodo.classList.add('crece');
 }
 
+function ponerLineaMedida(franja, juicio, pedido, medidoOk) {
+  let linea = franja.querySelector('.franja-medida');
+  if (!medidoOk) {
+    linea?.remove();
+    return null;
+  }
+  if (!linea) {
+    linea = document.createElement('span');
+    franja.querySelector('strong')?.insertAdjacentElement('afterend', linea);
+  }
+  linea.className = `franja-medida ${juicio}`;
+  linea.textContent = `Medido ${formatoGramos(pedido.centesimas)} g`;
+  return linea;
+}
+
 function pintarSemaforoZona(ficha, zona, lim, texto, animar) {
   const raiz = document.querySelector(`article.ficha[data-ficha="${ficha.id}"]`) || document.querySelector('article.ficha');
   const franja = raiz?.querySelector(`.franja[data-zona="${zona.clave}"]`);
@@ -1671,16 +1687,14 @@ function pintarSemaforoZona(ficha, zona, lim, texto, animar) {
   const juicio = clasificarMedida(texto, lim.minC, lim.maxC);
   franja.classList.remove('semaforo-dentro', 'semaforo-fuera', 'semaforo-extremo', 'parpadea');
   const peso = franja.querySelector('strong');
+  if (peso && zona?.medioC != null) peso.textContent = `${formatoGramos(zona.medioC)} g`;
   const pedido = textoACentesimas(texto);
   const medidoOk = juicio !== 'vacio' && pedido.ok && !pedido.parcial;
-  if (!medidoOk) {
-    if (peso && lim?.medioC != null) peso.textContent = `${formatoGramos(lim.medioC)} g`;
-    return;
-  }
+  const linea = ponerLineaMedida(franja, juicio, pedido, medidoOk);
+  if (!medidoOk) return;
   franja.classList.add(`semaforo-${juicio}`);
-  if (peso) peso.textContent = `${formatoGramos(pedido.centesimas)} g`;
   if (animar) {
-    pulso(peso);
+    pulso(linea);
     if (juicio === 'extremo') franja.classList.add('parpadea');
   }
 }
