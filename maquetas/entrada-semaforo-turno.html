@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquetas · Calculadora Sopladora</title>
+<style>
+  :root {
+    --navy: #071A40;
+    --orange: #FF6633;
+    --blue: #083DC4;
+    --grey: #E0E0E0;
+    --ice: #B1DCED;
+    --white: #fff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--navy); color: var(--navy); font-family: Arial, Helvetica, sans-serif; }
+  body { min-height: 100vh; }
+  .escena { min-height: 100vh; display: grid; place-items: center; padding: 24px; position: relative; overflow: hidden; }
+  .marca { position: absolute; top: 22px; left: 28px; color: var(--white); font-weight: 700; letter-spacing: -.02em; }
+  .marca span { display: block; font-weight: 400; color: var(--ice); font-size: 13px; }
+  h1 { margin: 0 0 8px; letter-spacing: -.03em; }
+  p { margin: 0; line-height: 1.4; }
+
+  /* 1. Soplado */
+  .soplado { background: radial-gradient(900px 500px at 20% 80%, rgba(255,102,51,.35), transparent 55%), var(--navy); color: var(--white); }
+  .centro { text-align: center; z-index: 2; }
+  .centro h1 { font-size: clamp(2rem, 5vw, 3.4rem); }
+  .centro p { color: var(--ice); font-size: 1.15rem; }
+  .botella {
+    width: 150px; height: 340px; margin: 28px auto 0; position: relative;
+    border-radius: 70px 70px 28px 28px;
+    background: linear-gradient(#fff, #fff) padding-box;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,.35);
+    transform-origin: 50% 100%;
+    animation: soplar 2.8s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .cuello {
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    width: 46px; height: 28px; border-radius: 8px 8px 0 0; background: #ffe14a;
+  }
+  .zona { position: absolute; left: 0; right: 0; display: grid; place-items: center; font-weight: 800; color: var(--white); letter-spacing: .04em; }
+  .z1 { top: 0; height: 36%; background: var(--navy); animation: llenar .7s .9s both; }
+  .z2 { top: 36%; height: 42%; background: var(--orange); color: var(--navy); animation: llenar .7s 1.25s both; }
+  .z3 { top: 78%; height: 22%; background: var(--ice); color: var(--navy); animation: llenar .7s 1.6s both; }
+  @keyframes soplar { from { transform: scaleX(.35) scaleY(.2); } to { transform: none; } }
+  @keyframes llenar { from { transform: scaleY(0); } to { transform: none; } }
+
+  /* 2. Semáforo */
+  .semaforo { background: #f3f6fb; }
+  .puesto { width: min(920px, 100%); display: grid; grid-template-columns: 220px 1fr; gap: 28px; align-items: center; }
+  .mini-botella { height: 420px; border-radius: 80px 80px 24px 24px; overflow: hidden; position: relative; background: #fff; box-shadow: 0 16px 40px rgba(7,26,64,.12); }
+  .banda { position: absolute; left: 0; right: 0; display: grid; place-items: center; font-weight: 800; }
+  .banda.alerta { box-shadow: inset 0 0 0 6px var(--white), inset 0 0 0 12px #9a2200; }
+  .b1 { top: 0; height: 36%; background: var(--navy); color: #fff; }
+  .b2 { top: 36%; height: 42%; background: #ffd0c2; color: #7a1d12; }
+  .b3 { top: 78%; height: 22%; background: var(--ice); color: var(--navy); }
+  .panel { background: #fff; border-radius: 24px; padding: 28px; box-shadow: 0 16px 40px rgba(7,26,64,.08); }
+  .panel h1 { font-size: 2rem; }
+  .numero {
+    margin-top: 18px; font-size: 4.5rem; font-weight: 800; letter-spacing: -.04em;
+    border: 3px solid #9a2200; border-radius: 18px; padding: 8px 18px; background: #ffd0c2; color: #7a1d12;
+    display: inline-block;
+  }
+  .juicio { margin-top: 12px; font-size: 1.4rem; font-weight: 800; color: #7a1d12; }
+  .pista { margin-top: 22px; height: 18px; background: var(--grey); border-radius: 99px; overflow: hidden; }
+  .relleno { width: 86%; height: 100%; background: #9a2200; }
+
+  /* 3. Turno */
+  .turno { background: #f3f6fb; align-items: start; padding-top: 90px; }
+  .tablero { width: min(880px, 100%); }
+  .tablero h1 { font-size: 2.2rem; }
+  .tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 18px 0 22px; }
+  .tarjeta { background: #fff; border-radius: 18px; padding: 16px 18px; box-shadow: 0 10px 28px rgba(7,26,64,.08); }
+  .tarjeta b { display: block; font-size: 2.4rem; letter-spacing: -.04em; }
+  .ok b { color: var(--navy); }
+  .fuera { border-top: 6px solid var(--orange); }
+  .extremo { border-top: 6px solid #9a2200; }
+  .extremo b { color: #7a1d12; }
+  .fila { display: grid; grid-template-columns: 180px 1fr 70px; gap: 10px; align-items: center; margin: 8px 0; background: #fff; border-radius: 14px; padding: 10px 14px; }
+  .barra { height: 16px; border-radius: 99px; background: var(--grey); overflow: hidden; display: flex; }
+  .barra i { display: block; height: 100%; }
+  .barra .a { background: var(--navy); }
+  .barra .b { background: var(--orange); }
+  .barra .c { background: #9a2200; }
+  @media (max-width: 700px) {
+    .puesto, .tarjetas { grid-template-columns: 1fr; }
+    .fila { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+  <section class="escena soplado" id="soplado">
+    <div class="marca">Refresco<span>Planta Alcolea</span></div>
+    <div class="centro">
+      <h1>Calculadora Sopladora</h1>
+      <p>La preforma se sopla y aparecen las zonas.</p>
+      <div class="botella" aria-hidden="true">
+        <div class="cuello"></div>
+        <div class="zona z1">HOMBRO</div>
+        <div class="zona z2">ZONA 1</div>
+        <div class="zona z3">BASE</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="escena semaforo" id="semaforo">
+    <div class="marca" style="color:var(--navy)">Refresco<span>Báscula · 1,5 L Estándar</span></div>
+    <div class="puesto">
+      <div class="mini-botella" aria-hidden="true">
+        <div class="banda b1">Hombro<br>11,70 g</div>
+        <div class="banda b2 alerta">Zona 1<br>12,50 g</div>
+        <div class="banda b3">Base<br>7,50 g</div>
+      </div>
+      <div class="panel">
+        <h1>Peso de Zona 1</h1>
+        <p>El máximo es 13,90 g. El extremo llega a 14,10 g.</p>
+        <div class="numero">12,50</div>
+        <p class="juicio">Fuera de extremo</p>
+        <div class="pista"><div class="relleno"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="escena turno" id="turno">
+    <div class="marca" style="color:var(--navy)">Refresco<span>Turno de mañana</span></div>
+    <div class="tablero">
+      <h1>Así va el turno</h1>
+      <p>28 mediciones. La barra es la mezcla de cada ficha.</p>
+      <div class="tarjetas">
+        <div class="tarjeta ok"><span>Dentro</span><b>18</b></div>
+        <div class="tarjeta fuera"><span>Fuera de rango</span><b>6</b></div>
+        <div class="tarjeta extremo"><span>Fuera de extremo</span><b>4</b></div>
+      </div>
+      <div class="fila"><strong>1,5 L Estándar</strong><div class="barra"><i class="a" style="width:70%"></i><i class="b" style="width:20%"></i><i class="c" style="width:10%"></i></div><span>10</span></div>
+      <div class="fila"><strong>2 L Martiné</strong><div class="barra"><i class="a" style="width:50%"></i><i class="b" style="width:25%"></i><i class="c" style="width:25%"></i></div><span>8</span></div>
+      <div class="fila"><strong>Valencia 0,5 L</strong><div class="barra"><i class="a" style="width:80%"></i><i class="b" style="width:20%"></i></div><span>10</span></div>
+    </div>
+  </section>
+</body>
+</html>
