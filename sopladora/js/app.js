@@ -579,16 +579,26 @@ function alternarNoche() {
   pintar();
 }
 
+let basculaEnPantalla = false;
+
 function alternarBascula() {
-  state.bascula = !state.bascula;
-  if (state.bascula) document.documentElement.requestFullscreen?.().catch(() => {});
-  else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  if (state.bascula) salirBascula();
+  else entrarBascula();
+}
+
+function entrarBascula() {
+  state.bascula = true;
   pintar();
+  const pedido = document.documentElement.requestFullscreen?.();
+  if (pedido && typeof pedido.then === 'function') {
+    pedido.then(() => { basculaEnPantalla = Boolean(document.fullscreenElement); }).catch(() => { basculaEnPantalla = false; });
+  }
 }
 
 function salirBascula() {
-  if (!state.bascula) return;
+  if (!state.bascula && !basculaEnPantalla) return;
   state.bascula = false;
+  basculaEnPantalla = false;
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   pintar();
 }
@@ -1585,7 +1595,8 @@ window.addEventListener('touchend', (ev) => {
 }, { passive: true });
 
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && state.bascula) {
+  if (!document.fullscreenElement && basculaEnPantalla) {
+    basculaEnPantalla = false;
     state.bascula = false;
     pintar();
   }

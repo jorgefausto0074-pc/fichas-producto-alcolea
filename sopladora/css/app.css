@@ -349,7 +349,8 @@ a { color: var(--blue); }
   font-family: Arial, Helvetica, sans-serif; font-size: .95rem; line-height: 1.45; white-space: pre-wrap;
 }
 .turno-pagina .btn { min-height: 64px; }
-.medido.fuera { background: var(--orange); color: var(--navy); border-left: 0; }
+.medido.fuera { background: var(--orange); color: var(--navy); }
+.medido.fuera input, .medido.extremo input { background: #fff; color: var(--navy); }
 .medido.extremo {
   background: var(--navy); color: #fff; font-weight: 800;
   border: 4px solid var(--orange);
@@ -543,15 +544,19 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
   to { opacity: 1; transform: none; }
 }
 .franja.semaforo-dentro { box-shadow: inset 0 0 0 4px var(--blue); }
+.franja.semaforo-dentro strong,
+.franja.semaforo-fuera strong,
+.franja.semaforo-extremo strong { font-size: 1.35rem; }
 .franja.semaforo-fuera { background: var(--orange); color: var(--navy); }
 .franja.semaforo-extremo {
   background: var(--navy); color: #fff;
+  outline: 5px solid var(--orange); outline-offset: -8px;
   box-shadow: inset 0 0 0 6px var(--orange);
 }
 .franja.parpadea { animation: parpadeo .4s ease 2; }
 @keyframes parpadeo {
-  0%, 100% { box-shadow: inset 0 0 0 6px var(--orange); }
-  50% { box-shadow: inset 0 0 0 6px transparent; }
+  0%, 100% { outline-color: var(--orange); }
+  50% { outline-color: transparent; }
 }
 .medido.parpadea { animation: parpadeo-borde .4s ease 2; }
 @keyframes parpadeo-borde {
@@ -637,8 +642,9 @@ body.noche .tabla .objetivo { background: rgba(177, 220, 237, .16); color: #fff;
 body.noche input, body.noche select, body.noche .buscar {
   background: var(--navy); color: #fff; border-color: var(--ice);
 }
-body.noche .medido input, body.noche .cifra-turno b { font-size: 2.4rem; font-weight: 800; }
+body.noche .medido input { background: #fff; color: var(--navy); font-size: 2.4rem; font-weight: 800; }
 body.noche .medido.dentro { background: transparent; color: #fff; box-shadow: inset 4px 0 0 var(--blue); }
+body.noche .cifra-turno b { font-size: 2.4rem; font-weight: 800; }
 body.noche .medido.fuera { background: var(--orange); color: var(--navy); }
 body.noche .medido.extremo { background: var(--navy); color: #fff; border: 4px solid var(--orange); }
 body.noche .btn-ghost, body.noche .tab { background: transparent; color: #fff; border-color: var(--ice); }
@@ -648,8 +654,8 @@ body.noche .cifra-turno.ok b, body.noche .cifra-turno.fuera b { color: #fff; }
 body.noche .cifra-turno.fuera b { color: var(--orange); }
 body.noche .cifra-turno.extremo { background: var(--navy); border: 4px solid var(--orange); }
 
-.shell.molde-siguiente { animation: molde-entra-der .4s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 80%; }
-.shell.molde-anterior { animation: molde-entra-izq .4s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 80%; }
+.shell.molde-siguiente .visor { animation: molde-entra-der .45s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%; }
+.shell.molde-anterior .visor { animation: molde-entra-izq .45s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%; }
 @keyframes molde-entra-der {
   from { transform: translateX(14%) scaleX(.38) scaleY(.9); opacity: .45; }
   to { transform: none; opacity: 1; }
