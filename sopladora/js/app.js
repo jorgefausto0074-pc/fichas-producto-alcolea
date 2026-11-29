@@ -48,6 +48,7 @@ const state = {
   instalador: null,
   hayNueva: false,
   recargando: false,
+  bascula: false,
 };
 
 for (const [id, texto] of Object.entries(memoria.gramajes || {})) {
@@ -125,7 +126,9 @@ function deshacer() {
   state.capacidad = snap.capacidad;
   state.soloFavoritos = snap.soloFavoritos;
   state.gramajes = new Map(snap.gramajes);
+  const noche = Boolean(memoria.modoNoche);
   Object.assign(memoria, snap.memoria);
+  memoria.modoNoche = noche;
   guardarMemoria(memoria);
   const hash = snap.hash || '#/';
   if ((location.hash || '#/') !== hash) location.hash = hash;
@@ -427,6 +430,13 @@ async function salir() {
 
 function pintar() {
   const hacer = () => pintarAhora();
+  const molde = state.molde;
+  state.molde = '';
+  if (molde && !REDUCE) {
+    hacer();
+    document.querySelector('main.shell')?.classList.add(molde);
+    return;
+  }
   if (state.doc && document.startViewTransition && !REDUCE) {
     try { document.startViewTransition(hacer); }
     catch { hacer(); }
@@ -437,9 +447,17 @@ function pintar() {
   }
 }
 
+function clasesCuerpo() {
+  const clases = ['en-app'];
+  if (memoria.modoLinea) clases.push('linea');
+  if (memoria.modoNoche) clases.push('noche');
+  if (state.bascula && ruta().vista === 'ficha') clases.push('bascula');
+  return clases.join(' ');
+}
+
 function pintarAhora() {
   if (!state.doc) return;
-  document.body.className = memoria.modoLinea ? 'en-app linea' : 'en-app';
+  document.body.className = clasesCuerpo();
   const r = ruta();
   state.vista = r.vista;
   const raiz = el('main', { class: 'shell', 'data-vista': r.vista });
@@ -450,6 +468,9 @@ function pintarAhora() {
   else if (r.vista === 'ficha') raiz.append(vistaFicha(r.id));
   else raiz.append(vistaLista());
   raiz.append(pie());
+  if (state.bascula && r.vista === 'ficha') {
+    raiz.append(el('button', { type: 'button', class: 'salir-bascula no-print', onclick: salirBascula }, 'Salir de la báscula'));
+  }
   app().replaceChildren(raiz);
   medirCabecera();
 }
@@ -503,6 +524,12 @@ function cabecera() {
           pintar();
         },
       }, 'Modo línea'),
+      el('button', {
+        type: 'button',
+        class: 'btn btn-ghost solo-ancho',
+        'aria-pressed': memoria.modoNoche ? 'true' : 'false',
+        onclick: alternarNoche,
+      }, 'Modo noche'),
       state.instalador ? el('button', { type: 'button', class: 'btn btn-ghost solo-ancho', onclick: instalar }, 'Instalar') : null,
       state.hayNueva ? el('button', { type: 'button', class: 'btn btn-ghost solo-ancho', onclick: activarNueva }, 'Actualizar la aplicación') : null,
       el('button', { type: 'button', class: 'btn btn-ghost solo-ancho', onclick: salir }, 'Salir'),
@@ -532,12 +559,38 @@ function cabecera() {
             pintar();
           },
         }, 'Modo línea'),
+        el('button', {
+          type: 'button',
+          class: 'btn btn-ghost',
+          'aria-pressed': memoria.modoNoche ? 'true' : 'false',
+          onclick: alternarNoche,
+        }, 'Modo noche'),
         state.instalador ? el('button', { type: 'button', class: 'btn btn-ghost', onclick: instalar }, 'Instalar') : null,
         state.hayNueva ? el('button', { type: 'button', class: 'btn btn-ghost', onclick: activarNueva }, 'Actualizar') : null,
         el('button', { type: 'button', class: 'btn btn-ghost', onclick: salir }, 'Salir'),
       ]),
     ]),
   ]);
+}
+
+function alternarNoche() {
+  memoria.modoNoche = !memoria.modoNoche;
+  guardarMemoria(memoria);
+  pintar();
+}
+
+function alternarBascula() {
+  state.bascula = !state.bascula;
+  if (state.bascula) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  pintar();
+}
+
+function salirBascula() {
+  if (!state.bascula) return;
+  state.bascula = false;
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  pintar();
 }
 
 async function instalar() {
@@ -822,6 +875,10 @@ function vistaFicha(id) {
           el('span', { class: 'ico-nav', 'aria-hidden': 'true' }, 'CSV'),
           el('span', { class: 'etiq' }, 'CSV'),
         ]),
+        el('button', { type: 'button', class: 'btn btn-ghost', 'aria-label': 'Modo báscula', 'aria-pressed': state.bascula ? 'true' : 'false', onclick: alternarBascula }, [
+          el('span', { class: 'ico-nav', 'aria-hidden': 'true' }, '▣'),
+          el('span', { class: 'etiq' }, 'Báscula'),
+        ]),
         el('button', { type: 'button', class: 'btn btn-primary', 'aria-label': 'Imprimir o guardar PDF', onclick: () => window.print() }, [
           el('span', { class: 'ico-nav', 'aria-hidden': 'true' }, '⎙'),
           el('span', { class: 'etiq' }, 'Imprimir'),
@@ -840,6 +897,7 @@ function vistaFicha(id) {
       el('p', { class: 'kicker' }, `${textoGas(botella.gas)} · ${textoCapacidad(botella.capacidad_l)} · ${ficha.n_zonas} zonas`),
       el('h1', {}, botella.nombre),
       el('p', { class: 'codigo' }, ficha.ficha_codigo),
+      el('p', { class: 'hint pista-ficha no-print' }, 'Desliza para otra ficha. En el teclado, las flechas.'),
     ]),
   ]);
   if (botella.fichas.length > 1) {
@@ -925,6 +983,25 @@ function columnaFoto(botella, ficha, preparada, nuevo) {
   });
   const alturas = escala.aEscala ? null : alturasVisor(botella, preparada);
   const franjas = el('div', { class: 'visor-zonas' });
+  franjas.style.setProperty('--n', String(preparada.zonas.length || 1));
+  const franjaDe = (z, i, alto) => {
+    const lim = nuevo?.filas?.[i] || z;
+    const texto = memoria.medidos?.[ficha.id]?.[z.clave] || '';
+    const juicio = clasificarMedida(texto, lim.minC, lim.maxC);
+    const pedido = textoACentesimas(texto);
+    const medidoOk = juicio !== 'vacio' && pedido.ok && !pedido.parcial;
+    const clases = ['franja', `zona-${z.clave}`];
+    if (medidoOk) clases.push(`semaforo-${juicio}`);
+    return el('div', {
+      class: clases.join(' '),
+      'data-zona': z.clave,
+      style: `height:${alto}%;flex:none;--i:${i}`,
+    }, [
+      el('span', { class: 'franja-nombre' }, z.nombre),
+      el('strong', { 'data-peso': String(i) }, `${formatoGramos(medidoOk ? pedido.centesimas : (nuevo ? nuevo.filas[i].medioC : z.medioC))} g`),
+      textoGrueso(z) || null,
+    ]);
+  };
   if (escala.aEscala) {
     let zona = 0;
     escala.alturas.forEach((tramo) => {
@@ -933,12 +1010,7 @@ function columnaFoto(botella, ficha, preparada, nuevo) {
         return;
       }
       const z = preparada.zonas[zona];
-      const medio = nuevo ? nuevo.filas[zona].medioC : z.medioC;
-      franjas.append(el('div', { class: `franja zona-${z.clave}`, 'data-zona': z.clave, style: `height:${tramo.alto}%;flex:none` }, [
-        el('span', { class: 'franja-nombre' }, z.nombre),
-        el('strong', { 'data-peso': String(zona) }, `${formatoGramos(medio)} g`),
-        textoGrueso(z) || null,
-      ]));
+      franjas.append(franjaDe(z, zona, tramo.alto));
       zona += 1;
     });
     escala.marcas.forEach((marca) => {
@@ -946,12 +1018,7 @@ function columnaFoto(botella, ficha, preparada, nuevo) {
     });
   } else {
     preparada.zonas.forEach((z, i) => {
-      const medio = nuevo ? nuevo.filas[i].medioC : z.medioC;
-      franjas.append(el('div', { class: `franja zona-${z.clave}`, 'data-zona': z.clave, style: `height:${alturas[i]}%;flex:none` }, [
-        el('span', { class: 'franja-nombre' }, z.nombre),
-        el('strong', { 'data-peso': String(i) }, `${formatoGramos(medio)} g`),
-        textoGrueso(z) || null,
-      ]));
+      franjas.append(franjaDe(z, i, alturas[i]));
     });
     const cortes = [...(ficha.cortes_cm || [])].map(Number).filter((n) => Number.isFinite(n)).sort((a, b) => b - a);
     let acum = 0;
@@ -999,9 +1066,13 @@ function imprimirHoja() {
     if (medios[i]) n.textContent = `${medios[i].textContent} g`;
   });
   document.body.classList.add('hoja-puesto');
+  const franjas = [...(articulo?.querySelectorAll('.franja') || [])];
+  const clasesFranja = franjas.map((n) => n.className);
+  franjas.forEach((n) => n.classList.remove('semaforo-dentro', 'semaforo-fuera', 'semaforo-extremo', 'parpadea'));
   const quitar = () => {
     document.body.classList.remove('hoja-puesto');
     pesos.forEach((n, i) => { n.textContent = previos[i]; });
+    franjas.forEach((n, i) => { n.className = clasesFranja[i]; });
     window.removeEventListener('afterprint', quitar);
   };
   window.addEventListener('afterprint', quitar);
@@ -1085,6 +1156,13 @@ function rellenarResultado(caja, ficha, preparada) {
   const leyenda = caja.closest('article.ficha')?.querySelector('[data-leyenda-reparto]');
   if (leyenda) leyenda.textContent = nuevo ? 'Reparto del gramaje nuevo' : 'Reparto del gramaje patrón';
   refrescarFoto(caja, preparada, nuevo);
+  const articulo = caja.closest('article.ficha');
+  if (articulo) {
+    preparada.zonas.forEach((z, i) => {
+      const lim = nuevo?.filas?.[i] || z;
+      pintarSemaforoZona(ficha, z, lim, memoria.medidos?.[ficha.id]?.[z.clave] || '', false);
+    });
+  }
   const campo = document.getElementById('nuevo-gramaje');
   if (campo) campo.setAttribute('aria-invalid', texto.trim() && !pedido.ok ? 'true' : 'false');
   const avisoAjuste = document.getElementById('aviso-ajuste');
@@ -1451,8 +1529,68 @@ window.addEventListener('keydown', (ev) => {
   if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) {
     ev.preventDefault();
     deshacer();
+    return;
+  }
+  if (ev.key === 'Escape' && state.bascula) {
+    ev.preventDefault();
+    salirBascula();
+    return;
+  }
+  if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && ruta().vista === 'ficha') {
+    const tag = ev.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    ev.preventDefault();
+    moverFicha(ev.key === 'ArrowRight' ? 1 : -1);
   }
 });
+function fichasEnOrden() {
+  const ids = [];
+  for (const botella of state.doc?.botellas || []) {
+    for (const ficha of botella.fichas || []) ids.push(ficha.id);
+  }
+  return ids;
+}
+
+function moverFicha(delta) {
+  if (ruta().vista !== 'ficha' || !state.doc) return;
+  const ids = fichasEnOrden();
+  const i = ids.indexOf(ruta().id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  state.molde = delta > 0 ? 'molde-siguiente' : 'molde-anterior';
+  ir(`#/ficha/${ids[j]}`);
+}
+
+let toqueFicha = null;
+window.addEventListener('touchstart', (ev) => {
+  if (ruta().vista !== 'ficha' || window.innerWidth > 800) {
+    toqueFicha = null;
+    return;
+  }
+  if (ev.target.closest('input, textarea, select, .tabla-scroll, .menu-panel, button')) {
+    toqueFicha = null;
+    return;
+  }
+  const t = ev.changedTouches[0];
+  toqueFicha = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+window.addEventListener('touchend', (ev) => {
+  if (!toqueFicha) return;
+  const t = ev.changedTouches[0];
+  const dx = t.clientX - toqueFicha.x;
+  const dy = t.clientY - toqueFicha.y;
+  toqueFicha = null;
+  if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+  moverFicha(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && state.bascula) {
+    state.bascula = false;
+    pintar();
+  }
+});
+
 window.addEventListener('resize', () => {
   if (state.doc) medirCabecera();
 });
@@ -1508,6 +1646,34 @@ function actualizarBarras(sec, preparada, nuevo) {
   });
 }
 
+function pulso(nodo) {
+  if (!nodo || REDUCE) return;
+  nodo.classList.remove('crece');
+  void nodo.offsetWidth;
+  nodo.classList.add('crece');
+}
+
+function pintarSemaforoZona(ficha, zona, lim, texto, animar) {
+  const raiz = document.querySelector(`article.ficha[data-ficha="${ficha.id}"]`) || document.querySelector('article.ficha');
+  const franja = raiz?.querySelector(`.franja[data-zona="${zona.clave}"]`);
+  if (!franja) return;
+  const juicio = clasificarMedida(texto, lim.minC, lim.maxC);
+  franja.classList.remove('semaforo-dentro', 'semaforo-fuera', 'semaforo-extremo', 'parpadea');
+  const peso = franja.querySelector('strong');
+  const pedido = textoACentesimas(texto);
+  const medidoOk = juicio !== 'vacio' && pedido.ok && !pedido.parcial;
+  if (!medidoOk) {
+    if (peso && lim?.medioC != null) peso.textContent = `${formatoGramos(lim.medioC)} g`;
+    return;
+  }
+  franja.classList.add(`semaforo-${juicio}`);
+  if (peso) peso.textContent = `${formatoGramos(pedido.centesimas)} g`;
+  if (animar) {
+    pulso(peso);
+    if (juicio === 'extremo') franja.classList.add('parpadea');
+  }
+}
+
 function pesosMedidos(ficha, preparada, nuevo) {
   return el('section', {
     id: 'peso-medido',
@@ -1516,7 +1682,7 @@ function pesosMedidos(ficha, preparada, nuevo) {
     onfocusout: () => setTimeout(() => sincronizarZonaActiva(ficha.id), 0),
   }, [
     el('h2', {}, 'Peso medido'),
-    el('p', { class: 'hint' }, 'Opcional. Naranja si sale de mínimo y máximo. Resaltado fuerte si sale del valor extremo.'),
+    el('p', { class: 'hint' }, 'Opcional. Naranja si sale de mínimo y máximo. Azul marino con borde naranja si sale del valor extremo.'),
     ...preparada.zonas.map((z, i) => {
       const lim = nuevo ? nuevo.filas[i] : z;
       const guardado = memoria.medidos[ficha.id]?.[z.clave] || '';
@@ -1535,8 +1701,11 @@ function pesosMedidos(ficha, preparada, nuevo) {
             const juicioNuevo = clasificarMedida(ev.target.value, lim.minC, lim.maxC);
             const fila = ev.target.closest('.medido');
             fila.className = `medido ${juicioNuevo}`;
+            if (juicioNuevo === 'extremo') fila.classList.add('parpadea');
             fila.querySelector('.juicio').textContent = textoJuicio(juicioNuevo);
             document.querySelector('details.extremos')?.classList.toggle('alerta', extremosAlerta(ficha, preparada, nuevo));
+            pintarSemaforoZona(ficha, z, lim, ev.target.value, true);
+            pulso(ev.target);
           },
           onchange: (ev) => anotarPeso(ficha, z, ev.target.value, lim),
           onfocusout: (ev) => { delete ev.currentTarget.dataset.paso; },
@@ -1655,10 +1824,60 @@ function registroFicha(ficha) {
   ]);
 }
 
+function cuentasTurno(filas) {
+  const cuentas = { dentro: 0, fuera: 0, extremo: 0 };
+  const porFicha = new Map();
+  for (const f of filas || []) {
+    const tipo = f.juicio === 'Fuera de extremo' ? 'extremo' : f.juicio === 'Fuera de rango' ? 'fuera' : f.juicio === 'OK' ? 'dentro' : '';
+    if (!tipo) continue;
+    cuentas[tipo] += 1;
+    const codigo = f.codigo || f.fichaId || 'Ficha';
+    if (!porFicha.has(codigo)) porFicha.set(codigo, { codigo, dentro: 0, fuera: 0, extremo: 0 });
+    porFicha.get(codigo)[tipo] += 1;
+  }
+  return { cuentas, fichas: [...porFicha.values()] };
+}
+
+function tableroTurno() {
+  const { cuentas, fichas } = cuentasTurno(memoria.turno || []);
+  const cifra = (clase, etiqueta, n) => el('div', { class: `cifra-turno ${clase}` }, [
+    el('span', {}, etiqueta),
+    el('b', {}, String(n)),
+  ]);
+  const barras = fichas.map((f) => {
+    const total = f.dentro + f.fuera + f.extremo || 1;
+    const trozo = (clase, n) => (n ? el('i', { class: clase, style: `width:${(n / total) * 100}%` }) : null);
+    return el('div', { class: 'fila-turno' }, [
+      el('strong', {}, f.codigo),
+      el('div', { class: 'barra-turno', 'aria-hidden': 'true' }, [
+        trozo('dentro', f.dentro),
+        trozo('fuera', f.fuera),
+        trozo('extremo', f.extremo),
+      ]),
+      el('span', {}, String(f.dentro + f.fuera + f.extremo)),
+    ]);
+  });
+  return el('div', { class: 'tablero-turno' }, [
+    el('h2', {}, 'Así va el turno'),
+    el('div', { class: 'cifras-turno' }, [
+      cifra('ok', 'Dentro', cuentas.dentro),
+      cifra('fuera', 'Fuera de rango', cuentas.fuera),
+      cifra('extremo', 'Fuera de extremo', cuentas.extremo),
+    ]),
+    el('p', { class: 'leyenda-turno' }, [
+      el('i', { class: 'muestra dentro' }), ' Dentro ',
+      el('i', { class: 'muestra fuera' }), ' Fuera de rango ',
+      el('i', { class: 'muestra extremo' }), ' Fuera de extremo',
+    ]),
+    ...barras,
+  ]);
+}
+
 function vistaTurno() {
   return el('section', { class: 'registro-turno turno-pagina' }, [
     el('h1', {}, 'Registro del turno'),
     el('p', { class: 'lead' }, 'Cada peso medido queda aquí, con la hora de Madrid.'),
+    tableroTurno(),
     ...bloqueRegistro(''),
   ]);
 }

@@ -349,9 +349,12 @@ a { color: var(--blue); }
   font-family: Arial, Helvetica, sans-serif; font-size: .95rem; line-height: 1.45; white-space: pre-wrap;
 }
 .turno-pagina .btn { min-height: 64px; }
-.medido.fuera { background: #fff4e5; border-left: 4px solid var(--orange); }
-.medido.extremo { background: #ffd0c2; border-left: 4px solid #9a2200; color: #7a1d12; font-weight: 800; }
-.medido.dentro { background: #fff; color: var(--navy); }
+.medido.fuera { background: var(--orange); color: var(--navy); border-left: 0; }
+.medido.extremo {
+  background: var(--navy); color: #fff; font-weight: 800;
+  border: 4px solid var(--orange);
+}
+.medido.dentro { background: #fff; color: var(--navy); box-shadow: inset 4px 0 0 var(--blue); }
 @media (max-width: 400px) {
   .medido { grid-template-columns: minmax(0, 1fr) minmax(0, 6.2rem); }
   .medido .juicio { grid-column: 1 / -1; }
@@ -530,6 +533,138 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
   .topbar { min-width: 0; }
 }
 
+.franja { transform-origin: center top; }
+.visor-zonas .franja {
+  animation: cascada calc(300ms / var(--n, 3)) ease both;
+  animation-delay: calc(var(--i, 0) * 300ms / var(--n, 3));
+}
+@keyframes cascada {
+  from { opacity: 0; transform: scaleY(.12); }
+  to { opacity: 1; transform: none; }
+}
+.franja.semaforo-dentro { box-shadow: inset 0 0 0 4px var(--blue); }
+.franja.semaforo-fuera { background: var(--orange); color: var(--navy); }
+.franja.semaforo-extremo {
+  background: var(--navy); color: #fff;
+  box-shadow: inset 0 0 0 6px var(--orange);
+}
+.franja.parpadea { animation: parpadeo .4s ease 2; }
+@keyframes parpadeo {
+  0%, 100% { box-shadow: inset 0 0 0 6px var(--orange); }
+  50% { box-shadow: inset 0 0 0 6px transparent; }
+}
+.medido.parpadea { animation: parpadeo-borde .4s ease 2; }
+@keyframes parpadeo-borde {
+  0%, 100% { border-color: var(--orange); }
+  50% { border-color: transparent; }
+}
+.crece { animation: crecer-numero .28s ease; }
+@keyframes crecer-numero {
+  from { transform: scale(.86); }
+  to { transform: scale(1); }
+}
+.medido input.crece, .franja strong.crece { display: inline-block; transform-origin: left center; }
+
+.pista-ficha { display: none; }
+.salir-bascula {
+  position: fixed; top: 12px; right: 12px; z-index: 40;
+  min-height: 48px; padding: 0 1rem; border-radius: 999px; border: 0;
+  background: var(--orange); color: var(--navy); font-weight: 800;
+}
+body.bascula { background: #fff; }
+body.bascula .topbar,
+body.bascula .pie,
+body.bascula .ficha-nav,
+body.bascula .chips,
+body.bascula .leyenda-reparto,
+body.bascula .cortes,
+body.bascula .tarjeta-patron .lead,
+body.bascula .nota-extremo,
+body.bascula .tarjeta-patron .btn,
+body.bascula .calculadora,
+body.bascula #resultado-gramaje,
+body.bascula .registro-turno,
+body.bascula .historial,
+body.bascula .notas,
+body.bascula .pista-ficha { display: none !important; }
+body.bascula .shell { max-width: 1200px; }
+body.bascula .ficha-grid { display: grid; grid-template-columns: minmax(220px, 380px) minmax(0, 1fr); }
+body.bascula .col-foto, body.bascula .ficha-datos { display: block; }
+body.bascula .medido input { font-size: clamp(1.8rem, 4vw, 3rem); font-weight: 800; min-height: 72px; }
+body.bascula .tabla { font-size: 1.2rem; }
+body.bascula .franja strong { font-size: 1.25rem; }
+
+.tablero-turno { margin: .2rem 0 1rem; }
+.cifras-turno { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: .6rem 0 .8rem; }
+.cifra-turno {
+  background: #fff; border-radius: 18px; padding: .8rem 1rem;
+  box-shadow: var(--shadow); color: var(--navy);
+}
+.cifra-turno span { display: block; font-size: .9rem; }
+.cifra-turno b { display: block; font-size: 2.6rem; letter-spacing: -.04em; line-height: 1.05; }
+.cifra-turno.ok { border-top: 6px solid var(--navy); }
+.cifra-turno.fuera { border-top: 6px solid var(--orange); }
+.cifra-turno.fuera b { color: var(--orange); }
+.cifra-turno.extremo { border-top: 8px solid var(--orange); background: var(--navy); color: #fff; }
+.cifra-turno.extremo b { color: #fff; }
+.leyenda-turno { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: center; color: var(--muted); font-size: .85rem; }
+.leyenda-turno .muestra, .barra-turno i { display: inline-block; }
+.leyenda-turno .muestra { width: .85rem; height: .85rem; border-radius: 3px; }
+.muestra.dentro, .barra-turno .dentro { background: var(--navy); }
+.muestra.fuera, .barra-turno .fuera { background: var(--orange); }
+.muestra.extremo, .barra-turno .extremo { background: var(--ice); }
+.fila-turno {
+  display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) 3rem;
+  gap: 10px; align-items: center; margin: .4rem 0; background: #fff;
+  border-radius: 14px; padding: .55rem .8rem;
+}
+.barra-turno { height: 16px; border-radius: 99px; background: var(--grey); overflow: hidden; display: flex; }
+.barra-turno i { height: 100%; }
+
+body.noche { background: var(--navy); color: #fff; }
+body.noche .topbar { background: rgba(7, 26, 64, .94); color: #fff; }
+body.noche .wordmark, body.noche h1, body.noche h2, body.noche .codigo,
+body.noche .lead, body.noche .hint, body.noche .marca-sub, body.noche .kicker,
+body.noche .pie, body.noche .tabla th, body.noche .tabla td { color: #fff; }
+body.noche .tabla thead th, body.noche .hint, body.noche .marca-sub, body.noche .pie { color: var(--ice); }
+body.noche .tarjeta-patron, body.noche .calculadora, body.noche .medidos,
+body.noche .registro-turno, body.noche .notas, body.noche .historial,
+body.noche .tabla-scroll, body.noche .resumen-scroll, body.noche .comparar-panel,
+body.noche .vacio, body.noche .cifra-turno, body.noche .fila-turno, body.noche .visor {
+  background: #102a5c; color: #fff; box-shadow: none;
+}
+body.noche .tabla .objetivo { background: rgba(177, 220, 237, .16); color: #fff; }
+body.noche input, body.noche select, body.noche .buscar {
+  background: var(--navy); color: #fff; border-color: var(--ice);
+}
+body.noche .medido input, body.noche .cifra-turno b { font-size: 2.4rem; font-weight: 800; }
+body.noche .medido.dentro { background: transparent; color: #fff; box-shadow: inset 4px 0 0 var(--blue); }
+body.noche .medido.fuera { background: var(--orange); color: var(--navy); }
+body.noche .medido.extremo { background: var(--navy); color: #fff; border: 4px solid var(--orange); }
+body.noche .btn-ghost, body.noche .tab { background: transparent; color: #fff; border-color: var(--ice); }
+body.noche .tab.activa { background: var(--orange); color: var(--navy); border-color: var(--orange); }
+body.noche a { color: var(--ice); }
+body.noche .cifra-turno.ok b, body.noche .cifra-turno.fuera b { color: #fff; }
+body.noche .cifra-turno.fuera b { color: var(--orange); }
+body.noche .cifra-turno.extremo { background: var(--navy); border: 4px solid var(--orange); }
+
+.shell.molde-siguiente { animation: molde-entra-der .4s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 80%; }
+.shell.molde-anterior { animation: molde-entra-izq .4s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 80%; }
+@keyframes molde-entra-der {
+  from { transform: translateX(14%) scaleX(.38) scaleY(.9); opacity: .45; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes molde-entra-izq {
+  from { transform: translateX(-14%) scaleX(.38) scaleY(.9); opacity: .45; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (max-width: 800px) {
+  .pista-ficha { display: block; }
+  .cifras-turno, .fila-turno, body.bascula .ficha-grid { grid-template-columns: minmax(0, 1fr); }
+  body.bascula .medido input { font-size: 2.2rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;
@@ -539,7 +674,10 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
 
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
-  html, :root, body, body.en-app, .shell, main { background: #fff !important; }
+  html, :root, body, body.en-app, body.noche, .shell, main { background: #fff !important; color: #071A40 !important; }
+  body.noche .tarjeta-patron, body.noche .tabla-scroll, body.noche .tabla th, body.noche .tabla td,
+  body.noche h1, body.noche h2, body.noche .lead, body.noche .suma, body.noche .codigo { color: #071A40 !important; background: #fff !important; }
+  body.noche .tabla .objetivo { background: #e7f6fb !important; color: #071A40 !important; }
   .no-print, .topbar, .portada, .login, .pie a, .chips, .calculadora button { display: none !important; }
   .solo-print { display: flex; gap: 12px; align-items: center; }
   .print-logo { height: 36px; width: auto; }

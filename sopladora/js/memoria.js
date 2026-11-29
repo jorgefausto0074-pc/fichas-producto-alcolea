@@ -8,6 +8,7 @@ const vacia = () => ({
   favoritos: [],
   medidos: {},
   modoLinea: false,
+  modoNoche: false,
   comparar: [],
   ajustes: {},
   turno: [],
