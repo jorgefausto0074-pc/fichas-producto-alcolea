@@ -1011,8 +1011,9 @@ function imprimirHoja() {
 function tablaZonas(cual, filas, pct, totales, zonasNombre) {
   const tabla = el('table', { class: 'tabla' });
   tabla.append(el('caption', { class: 'sr' }, cual === 'nuevo' ? 'Gramaje nuevo por zona' : 'Gramaje patrón por zona'));
+  const medio = memoria.modoLinea ? 'Medio' : 'Medio (objetivo)';
   tabla.append(el('thead', {}, [
-    el('tr', {}, ['Zona', 'Mín', 'Medio (objetivo)', 'Máx', '%'].map((t) => el('th', { scope: 'col' }, t))),
+    el('tr', {}, ['Zona', 'Mín', medio, 'Máx', '%'].map((t) => el('th', { scope: 'col' }, t))),
   ]));
   const cuerpo = el('tbody');
   filas.forEach((fila, i) => {

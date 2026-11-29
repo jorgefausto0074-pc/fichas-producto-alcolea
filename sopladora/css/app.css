@@ -364,10 +364,10 @@ a { color: var(--blue); }
 
 body.linea { background: #fff; color: var(--navy); font-size: 1.35rem; }
 body.linea .tabla th, body.linea .tabla td, body.linea .lead, body.linea .hint { font-size: 1.15rem; color: var(--navy); }
-body.linea .tabla { table-layout: auto; }
+body.linea .tabla { table-layout: auto; width: max-content; min-width: 100%; max-width: none; }
 body.linea .tabla thead th,
 body.linea .tabla tbody th,
-body.linea .tabla td { white-space: nowrap; overflow-wrap: normal; }
+body.linea .tabla td { white-space: nowrap; overflow-wrap: normal; hyphens: manual; }
 body.linea .tabla-scroll { overflow-x: auto; }
 body.linea .gramaje-grande { font-size: 2.1rem; }
 body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border: 2px solid var(--navy); }
@@ -516,6 +516,7 @@ body.linea .tarjeta, body.linea .calculadora, body.linea .tabla-scroll { border:
   .comparar-grid { grid-template-columns: minmax(0, 1fr); }
   .rejilla { grid-template-columns: minmax(0, 1fr); }
   .tabla th, .tabla td { padding: .4rem .3rem; font-size: .78rem; }
+  body.linea .tabla th, body.linea .tabla td { font-size: .92rem; padding: .3rem .25rem; }
   .tarjeta-patron { padding: .75rem .5rem .7rem; }
   .tabla thead th { overflow-wrap: normal; }
   .num { white-space: normal; }
