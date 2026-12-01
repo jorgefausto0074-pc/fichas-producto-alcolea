@@ -102,6 +102,7 @@ export async function revisionPendiente(gh) {
     resultado,
     generado: informe?.generado || '',
     resumen: informe?.resumen || null,
+    base: informe?.base_sha256_datos_enc || '',
   };
 }
 

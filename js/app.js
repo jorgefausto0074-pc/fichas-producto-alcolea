@@ -9,7 +9,7 @@ import {
   htmlLogin, htmlShell, htmlInicio, htmlBuscar, htmlResultados, htmlProducto,
   htmlComparar, htmlCodigos, htmlCodigoG, htmlLightbox, htmlDock,
   htmlNovedades, htmlResultadoEan, htmlEscaner, htmlCompartir, htmlActualizar,
-  htmlMaterial, htmlMaterialesParciales, htmlSugerencias, htmlMateriales,
+  htmlMaterial, htmlMaterialesParciales, htmlSugerencias, htmlMateriales, fechaHora,
 } from './vistas.js';
 import {
   indexarMateriales, materialExacto, sugerirMateriales, resumenTipos, etiquetasMarca, porMarca,
@@ -1172,6 +1172,13 @@ async function buscarPendiente(gen) {
   if (gen !== actGeneracion) return;
   if (!info?.lista) {
     act.fase = 'pdfs';
+    pintarAct();
+    return;
+  }
+  if (info.base && state.formato?.sha256_datos_enc && info.base !== state.formato.sha256_datos_enc) {
+    // Revisión hecha sobre unas fichas que ya no son las publicadas: aprobarla fallaría. Se sustituye al enviar PDF.
+    act.fase = 'pdfs';
+    act.avisosPdf = [`Había una revisión del ${fechaHora(info.generado) || 'día anterior'} sin aprobar, pero las fichas publicadas han cambiado después y ya no vale. Se sustituirá al enviar PDF nuevos.`];
     pintarAct();
     return;
   }
