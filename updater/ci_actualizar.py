@@ -12,7 +12,7 @@ DIR (--anterior) = folder with the currently published datos.enc + formato.json.
 Nothing written to stdout/OUT contains product data in clear text; the decrypted working state lives only in --trabajo
 (a temporary folder, deleted at the end unless --conservar-trabajo).
 """
-import argparse, contextlib, hashlib, json, os, shutil, sys, tempfile, time
+import argparse, contextlib, hashlib, json, os, re, shutil, sys, tempfile, time
 
 # Las fechas de las fichas (generado, cambios) van en hora de la planta, no en la UTC del runner.
 os.environ["TZ"] = "Europe/Madrid"
@@ -160,6 +160,7 @@ def cmd_aplicar(args):
         with open(trabajo / "aplicar.log", "a") as fl, contextlib.redirect_stdout(fl):
             res = act.aplicar()
         for f in ("datos.enc", "formato.json"): shutil.copy2(trabajo / "app-data" / f, salida / f)
+        registrar_publicacion(salida / "formato.json")
         f = res["formato"]
         publica_resumen(salida, resumen_txt("aplicar", rev,
             f"tiempo={time.time()-t0:.0f}s productos={f['recuentos']['productos']} imagenes_unicas={f['recuentos']['imagenes_unicas']} "
@@ -173,6 +174,29 @@ def cmd_aplicar(args):
         raise
     finally:
         limpiar(args, trabajo)
+
+
+def quien_aprueba():
+    """Quién pulsó «Aprobar y publicar». La web lo manda en el input «solicitud» como «<id> · <nombre>»
+    (el workflow no tiene un input propio). Se lee del evento de GitHub; fuera de Actions, de PT_QUIEN."""
+    sol = ""
+    ev = os.environ.get("GITHUB_EVENT_PATH")
+    if ev and Path(ev).exists():
+        try: sol = str((json.loads(Path(ev).read_text()).get("inputs") or {}).get("solicitud") or "")
+        except Exception: sol = ""
+    nombre = sol.split(" · ", 1)[1] if " · " in sol else os.environ.get("PT_QUIEN", "")
+    nombre = re.sub(r"[^\w .,'()ºª-]", "", nombre, flags=re.UNICODE).strip()[:80]
+    return nombre or "Sin indicar"
+
+
+def registrar_publicacion(ruta):
+    """Registro visible «Última actualización» en formato.json (público, sin datos de fichas): cuándo, quién, con qué PDF."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    f = json.loads(Path(ruta).read_text())
+    f["publicacion"] = {"fecha": datetime.now(ZoneInfo("Europe/Madrid")).isoformat(timespec="seconds"), "por": quien_aprueba(),
+                        "via": "Botón «Actualizar fichas» de la web", "pdfs": f.get("fuentes", [])}
+    Path(ruta).write_text(json.dumps(f, ensure_ascii=False, indent=1))
 
 
 def cmd_empaquetar_entrada(args):

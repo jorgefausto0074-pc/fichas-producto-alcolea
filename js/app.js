@@ -9,7 +9,7 @@ import {
   htmlLogin, htmlShell, htmlInicio, htmlBuscar, htmlResultados, htmlProducto,
   htmlComparar, htmlCodigos, htmlCodigoG, htmlLightbox, htmlDock,
   htmlNovedades, htmlResultadoEan, htmlEscaner, htmlCompartir, htmlActualizar,
-  htmlMaterial, htmlMaterialesParciales, htmlSugerencias, htmlMateriales,
+  htmlMaterial, htmlMaterialesParciales, htmlSugerencias, htmlMateriales, fechaHora,
 } from './vistas.js';
 import {
   indexarMateriales, materialExacto, sugerirMateriales, resumenTipos, etiquetasMarca, porMarca,
@@ -27,7 +27,8 @@ import { borrarAccesoEnvuelto, descargarAcceso, desenvolverToken, envolverToken 
 import { crearCliente } from './github.js';
 import {
   aprobar, descartar, informeDeRelease, leerPdfs, leerResultado, mensajeFallo,
-  nuevaSolicitud, sanear, seguir, subirRevision,
+  nuevaSolicitud, sanear, seguir, subirRevision, juntarPdfs, clasificarPdf, fechaDeNombre,
+  revisionPendiente, registroPublicacion, solicitudConQuien,
 } from './actualizar.js';
 
 aplicarPlantaGuardada();
@@ -75,8 +76,16 @@ const act = {
   informe: null,
   solicitud: '',
   desde: '',
+  consejo: '',
+  archivos: [],
+  avisosPdf: [],
+  pendienteInfo: null,
 };
+// Estado del flujo (sin contraseñas, token ni PDF) en localStorage: sobrevive a cerrar la ventana de la PWA.
 const CLAVE_ACT = 'fichas-act-estado';
+const CLAVE_QUIEN = 'fichas-act-quien';
+// En onClick la variable local «act» es el botón pulsado; para el estado del flujo se usa este alias.
+const estadoAct = act;
 let io = null;
 let vistaFirma = '';
 let toastTimer = 0;
@@ -399,7 +408,7 @@ function htmlDeVista() {
     state.comparar = lista.map((p) => p.codigo_sap);
     return htmlComparar({ productos: lista, relacionados: relacionadosComparar(lista) });
   }
-  if (r.vista === 'novedades') return htmlNovedades(state.doc?.cambios ?? null);
+  if (r.vista === 'novedades') return htmlNovedades(state.doc?.cambios ?? null, registroPublicacion(state.formato));
   if (r.vista === 'actualizar') return htmlActualizar(vistaAct());
   if (r.vista === 'ean') {
     const lista = fichasPorEan(productos(), r.codigo);
@@ -799,6 +808,7 @@ function datosInicio() {
     marcas: agruparMarcas(lista),
     recientes: porFecha,
     fuentes: state.formato?.fuentes || [],
+    registro: registroPublicacion(state.formato),
     favoritos: favoritos().map((sap) => state.porSap.get(sap)).filter(Boolean),
     abiertas: recientes().map((sap) => state.porSap.get(sap)).filter(Boolean),
   };
@@ -1091,33 +1101,101 @@ function appSinSelectorPdf() {
   return !(ma > 1 || (ma === 1 && mi >= 2));
 }
 
+function leerQuien() {
+  try { return localStorage.getItem(CLAVE_QUIEN) || 'Jorge Quesada Ortega'; } catch { return 'Jorge Quesada Ortega'; }
+}
+
 function vistaAct() {
   return {
     fase: act.fase,
     error: act.error,
+    consejo: act.consejo,
     texto: act.texto,
     runUrl: act.runUrl,
     ocupado: act.ocupado,
     informe: act.informe,
     pideClaveApp: !claveAplicacion,
     enApp: appSinSelectorPdf(),
+    archivos: act.archivos.map((f) => ({
+      nombre: f.name, grupo: clasificarPdf(f.name), fecha: fechaDeNombre(f.name), mb: ((f.size || 0) / 1048576).toFixed(1).replace('.', ','),
+    })),
+    avisosPdf: act.avisosPdf,
+    pendienteInfo: act.pendienteInfo,
+    quien: leerQuien(),
+    registro: registroPublicacion(state.formato),
   };
 }
 
 function guardarAct() {
   try {
-    sessionStorage.setItem(CLAVE_ACT, JSON.stringify({
-      fase: act.fase, solicitud: act.solicitud, desde: act.desde,
+    localStorage.setItem(CLAVE_ACT, JSON.stringify({
+      fase: act.fase, solicitud: act.solicitud, desde: act.desde, sha: state.formato?.sha256_datos_enc || '',
     }));
   } catch { /* modo privado */ }
 }
 
 function leerAct() {
-  try { return JSON.parse(sessionStorage.getItem(CLAVE_ACT) || 'null'); } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(CLAVE_ACT) || sessionStorage.getItem(CLAVE_ACT) || 'null'); } catch { return null; }
 }
 
 function limpiarAct() {
-  try { sessionStorage.removeItem(CLAVE_ACT); } catch { /* modo privado */ }
+  try { localStorage.removeItem(CLAVE_ACT); sessionStorage.removeItem(CLAVE_ACT); } catch { /* modo privado */ }
+}
+
+function anadirPdfs(files) {
+  if (act.fase !== 'pdfs' || act.ocupado) return;
+  const { lista, avisos } = juntarPdfs(act.archivos, files);
+  act.archivos = lista;
+  act.avisosPdf = avisos;
+  act.error = '';
+  act.consejo = '';
+  pintarAct();
+}
+
+/** Busca en GitHub una revisión en curso o ya lista (de esta ventana, de otra o de otro día). */
+async function buscarPendiente(gen) {
+  const gh = clienteAct();
+  const enCurso = await gh.runEnCurso().catch(() => null);
+  if (gen !== actGeneracion) return;
+  if (enCurso) {
+    act.solicitud = String(enCurso.display_title || enCurso.name || '').replace(/^actualizar (revisar|aplicar) /, '') || '';
+    act.desde = enCurso.created_at || new Date().toISOString();
+    act.fase = /aplicar/.test(enCurso.display_title || enCurso.name || '') ? 'publicando' : 'revisando';
+    act.texto = act.fase === 'publicando' ? 'Publicando las fichas…' : 'Revisando las fichas en GitHub…';
+    act.runUrl = enCurso.html_url || '';
+    guardarAct();
+    pintarAct();
+    await vigilar(gen);
+    return;
+  }
+  const info = await revisionPendiente(gh).catch(() => null);
+  if (gen !== actGeneracion) return;
+  if (!info?.lista) {
+    act.fase = 'pdfs';
+    pintarAct();
+    return;
+  }
+  if (info.base && state.formato?.sha256_datos_enc && info.base !== state.formato.sha256_datos_enc) {
+    // Revisión hecha sobre unas fichas que ya no son las publicadas: aprobarla fallaría. Se sustituye al enviar PDF.
+    act.fase = 'pdfs';
+    act.avisosPdf = [`Había una revisión del ${fechaHora(info.generado) || 'día anterior'} sin aprobar, pero las fichas publicadas han cambiado después y ya no vale. Se sustituirá al enviar PDF nuevos.`];
+    pintarAct();
+    return;
+  }
+  act.pendienteInfo = { subida: '', generado: info.generado, resumen: info.resumen };
+  if (!claveAplicacion) {
+    act.fase = 'clave-app';
+    pintarAct();
+    return;
+  }
+  try {
+    act.informe = await informeDeRelease(gh, claveAplicacion);
+    act.fase = 'informe';
+    guardarAct();
+  } catch {
+    act.fase = 'clave-app';
+  }
+  pintarAct();
 }
 
 function pintarAct() {
@@ -1145,18 +1223,65 @@ async function prepararPantallaAct() {
       if (guardado) acceso = guardado;
     }
   } catch { /* sin sesión de actualización */ }
-  if (acceso && act.fase === 'clave') act.fase = 'pdfs';
   const ses = leerAct();
-  if (acceso && ses?.solicitud && (ses.fase === 'revisando' || ses.fase === 'publicando' || ses.fase === 'subida')) {
+  if (acceso && ses?.solicitud && (ses.fase === 'revisando' || ses.fase === 'publicando' || ses.fase === 'subida' || ses.fase === 'esperando-web')) {
     act.solicitud = ses.solicitud;
     act.desde = ses.desde || new Date(0).toISOString();
     act.fase = ses.fase === 'subida' ? 'revisando' : ses.fase;
-    act.texto = act.fase === 'publicando' ? 'Publicando las fichas…' : 'Revisando las fichas.';
+    act.texto = act.fase === 'revisando' ? 'Revisando las fichas en GitHub…' : 'Publicando las fichas…';
     const gen = ++actGeneracion;
     pintarAct();
-    vigilar(gen);
+    if (act.fase === 'esperando-web') esperarWeb(gen, ses.sha || '');
+    else vigilar(gen);
     return;
   }
+  if (acceso && (act.fase === 'clave' || act.fase === 'pdfs' || act.fase === 'buscando')) {
+    // Lo primero: ¿hay una revisión hecha esperando «Aprobar»? (el 19/11 y el 01/12 se quedaron así).
+    act.fase = 'buscando';
+    const gen = ++actGeneracion;
+    pintarAct();
+    buscarPendiente(gen);
+    return;
+  }
+  pintarAct();
+}
+
+function textoProgreso({ run, paso }) {
+  const seg = Math.max(0, Math.round((Date.now() - Date.parse(run?.run_started_at || run?.created_at || act.desde)) / 1000));
+  const t = `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
+  const publicar = act.fase === 'publicando';
+  if (!run) return publicar ? 'Pidiendo a GitHub que publique…' : 'Esperando a que GitHub empiece la revisión…';
+  if (run.status === 'queued' || run.status === 'waiting' || run.status === 'pending') return `En cola en GitHub (${t})…`;
+  const nombres = {
+    'Set up job': 'preparando el servidor', 'Run actions/checkout@v4': 'descargando la aplicación', 'Run actions/setup-python@v5': 'preparando Python',
+    'Run actions/setup-node@v4': 'preparando Node', Dependencias: 'instalando herramientas', 'Revisar o aplicar': publicar ? 'generando y publicando el paquete' : 'leyendo los PDF y comparando con lo publicado',
+  };
+  const que = nombres[paso] || (paso ? paso.toLowerCase() : 'trabajando');
+  return `${publicar ? 'Publicando' : 'Revisando'}: ${que} · ${t}`;
+}
+
+/** Tras publicar, espera a que la web sirva el formato.json nuevo (GitHub Pages tarda 1 o 2 minutos). */
+async function esperarWeb(gen, shaAntes) {
+  act.fase = 'esperando-web';
+  act.texto = 'Publicado en GitHub. Esperando a la web…';
+  guardarAct();
+  pintarAct();
+  for (let i = 0; i < 60 && gen === actGeneracion; i += 1) {
+    try {
+      const res = await fetch(`formato.json?nocache=${Date.now()}`, { cache: 'no-store' });
+      const f = res.ok ? await res.json() : null;
+      if (f?.sha256_datos_enc && f.sha256_datos_enc !== shaAntes) {
+        state.formato = f;
+        break;
+      }
+    } catch { /* sin red: se reintenta */ }
+    await new Promise((r) => setTimeout(r, 6000));
+  }
+  if (gen !== actGeneracion) return;
+  act.fase = 'publicado';
+  act.texto = '';
+  act.runUrl = '';
+  limpiarAct();
   pintarAct();
 }
 
@@ -1164,7 +1289,18 @@ async function vigilar(gen) {
   const modo = act.fase;
   try {
     const gh = clienteAct();
-    const run = await seguir(gh, { solicitud: act.solicitud, desde: act.desde, intervalo: 8000, limite: 100 });
+    const run = await seguir(gh, {
+      solicitud: act.solicitud,
+      desde: act.desde,
+      intervalo: 5000,
+      limite: 180,
+      progreso: (pr) => {
+        if (gen !== actGeneracion) return;
+        act.texto = textoProgreso(pr);
+        if (pr.run?.html_url) act.runUrl = pr.run.html_url;
+        pintarAct();
+      },
+    });
     if (gen !== actGeneracion) return;
     if (run.status !== 'completed') {
       act.texto = 'Sigue en curso. Puedes dejar esta pantalla abierta.';
@@ -1173,12 +1309,9 @@ async function vigilar(gen) {
       return;
     }
     if (run.conclusion === 'success') {
-      if (modo === 'publicando') {
-        act.fase = 'publicado';
+      if (modo === 'publicando' || modo === 'esperando-web') {
         act.error = '';
-        act.runUrl = '';
-        limpiarAct();
-        pintarAct();
+        await esperarWeb(gen, leerAct()?.sha || state.formato?.sha256_datos_enc || '');
         return;
       }
       if (!claveAplicacion) {
@@ -1188,10 +1321,12 @@ async function vigilar(gen) {
         return;
       }
       act.informe = await informeDeRelease(gh, claveAplicacion);
+      act.pendienteInfo = { subida: act.desde };
       act.fase = 'informe';
       act.error = '';
       guardarAct();
       pintarAct();
+      avisarListo();
       return;
     }
     const resultado = await leerResultado(gh).catch(() => null);
@@ -1204,11 +1339,21 @@ async function vigilar(gen) {
   } catch (err) {
     if (gen !== actGeneracion) return;
     act.fase = 'error';
-    act.error = sanear(err?.message || 'No se ha podido seguir la ejecución.', acceso?.token);
-    act.runUrl = err?.runUrl || '';
+    act.error = textoFalloAct(err, 'seguir la revisión');
+    act.runUrl = err?.runUrl || act.runUrl || '';
     guardarAct();
     pintarAct();
   }
+}
+
+/** Aviso cuando la revisión acaba con la ventana en segundo plano. */
+function avisarListo() {
+  try {
+    document.title = document.hidden ? '● Lista para aprobar · Fichas' : document.title;
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      new Notification('Fichas: revisión lista', { body: 'Abre «Actualizar fichas» y pulsa «Aprobar y publicar».', icon: 'icons/icon-192.png' });
+    }
+  } catch { /* sin notificaciones */ }
 }
 
 async function onAcceso(fd) {
@@ -1220,9 +1365,11 @@ async function onAcceso(fd) {
     acceso = { token: abierto.token, repo: abierto.repo };
     if (fd.get('recordar') != null) await envolverToken(abierto.token, abierto.repo);
     else await borrarAccesoEnvuelto();
-    act.fase = 'pdfs';
     act.ocupado = false;
-    guardarAct();
+    act.fase = 'buscando';
+    pintarAct();
+    buscarPendiente(++actGeneracion);
+    return;
   } catch (err) {
     act.ocupado = false;
     act.error = err?.code === 'clave' || err?.code === 'sin-acceso' || err?.code === 'acceso-formato'
@@ -1236,10 +1383,15 @@ async function onAcceso(fd) {
 function textoFalloAct(err, paso) {
   const msg = sanear(err?.message || '', acceso?.token);
   let causa = msg;
-  if (err?.status === 401 || err?.status === 403) causa = 'GitHub no acepta el acceso (la clave de actualización o su token no valen o han caducado).';
-  else if (err?.status === 409 || err?.code === 'en-curso') causa = msg || 'Ya hay una actualización en curso.';
-  else if (/failed to fetch|networkerror|load failed|network/i.test(msg)) causa = 'Se ha cortado la conexión (los dos PDF cifrados son unos 14 MB). Prueba con wifi o con el PC.';
-  else if (/memory|allocation|quota/i.test(msg)) causa = 'El dispositivo se ha quedado sin memoria al cifrar los PDF. Prueba desde el PC.';
+  let consejo = 'No se ha publicado nada. Pulsa «Volver a empezar»; si se repite, avisa al bot de Calidad.';
+  if (err?.code === 'pdf') { causa = msg; consejo = 'Elige los PDF otra vez.'; }
+  else if (err?.status === 401) { causa = 'GitHub no acepta el acceso: el token guardado ya no vale (caducado o revocado).'; consejo = 'Pide al bot de Calidad un token nuevo; después pulsa «Olvidar la clave de actualización» y vuelve a entrar.'; }
+  else if (err?.status === 403 || err?.status === 404) { causa = 'GitHub no deja hacer este paso con el token guardado (permisos).'; consejo = 'Avisa al bot de Calidad: hay que revisar los permisos del token (Contents y Actions, lectura y escritura).'; }
+  else if (err?.status === 409 || err?.code === 'en-curso') { causa = msg || 'Ya hay una actualización en curso.'; consejo = 'Espera a que termine (1 o 2 minutos) y vuelve a abrir «Actualizar fichas».'; }
+  else if (err?.status === 413 || err?.status === 422) { causa = `GitHub ha rechazado el envío (${msg || err.status}).`; consejo = 'Si los PDF son muy grandes, envía uno cada vez.'; }
+  else if (/failed to fetch|networkerror|load failed|network/i.test(msg)) { causa = 'Se ha cortado la conexión con GitHub.'; consejo = 'Comprueba internet (o la VPN o el proxy de la empresa) y vuelve a intentarlo. Lo que ya estuviera en revisión no se pierde.'; }
+  else if (/memory|allocation|quota/i.test(msg)) { causa = 'El dispositivo se ha quedado sin memoria al cifrar los PDF.'; consejo = 'Prueba desde el PC.'; }
+  act.consejo = consejo;
   return `No se ha podido ${paso}. ${causa || 'Error desconocido.'}`.trim();
 }
 
@@ -1263,11 +1415,13 @@ async function onPdfs(form) {
       }
     }
     paso = 'leer los PDF';
-    const archivos = await leerPdfs(form.querySelector('#pdfs').files);
+    const elegidos = act.archivos.length ? act.archivos : [...(form.querySelector('#pdfs')?.files || [])];
+    const archivos = await leerPdfs(elegidos);
     act.solicitud = nuevaSolicitud();
     act.desde = new Date().toISOString();
     act.fase = 'subida';
-    act.texto = 'Cifrando y subiendo los PDF…';
+    const mb = archivos.reduce((n, a) => n + a.bytes.length, 0) / 1048576;
+    act.texto = `Cifrando y subiendo ${archivos.length === 1 ? 'el PDF' : 'los 2 PDF'} (${mb.toFixed(1).replace('.', ',')} MB)…`;
     act.ocupado = false;
     guardarAct();
     pintarAct();
@@ -1276,15 +1430,17 @@ async function onPdfs(form) {
     await subirRevision(gh, { password: claveAplicacion, archivos, solicitud: act.solicitud });
     paso = 'seguir la revisión';
     if (gen !== actGeneracion) return;
+    act.archivos = [];
+    act.avisosPdf = [];
     act.fase = 'revisando';
-    act.texto = 'Revisando las fichas.';
+    act.texto = 'Esperando a que GitHub empiece la revisión…';
     guardarAct();
     pintarAct();
     await vigilar(gen);
   } catch (err) {
     if (gen !== actGeneracion) return;
     act.ocupado = false;
-    act.fase = 'error';
+    act.fase = err?.code === 'pdf' ? 'pdfs' : 'error';
     act.error = textoFalloAct(err, paso);
     act.runUrl = err?.runUrl || '';
     guardarAct();
@@ -1299,6 +1455,7 @@ async function onClaveInforme(fd) {
   try {
     await comprobarClaveApp(String(fd.get('clave-app') || ''));
     act.informe = await informeDeRelease(clienteAct(), claveAplicacion);
+    if (!act.pendienteInfo) act.pendienteInfo = { subida: act.desde };
     act.fase = 'informe';
     act.ocupado = false;
     act.error = '';
@@ -1313,11 +1470,13 @@ async function onClaveInforme(fd) {
 }
 
 async function onAprobar() {
+  const quien = String(document.getElementById('quien')?.value || leerQuien()).trim().slice(0, 80) || 'Jorge Quesada Ortega';
+  try { localStorage.setItem(CLAVE_QUIEN, quien); } catch { /* modo privado */ }
   const gen = ++actGeneracion;
   act.fase = 'publicando';
   act.texto = 'Publicando las fichas…';
   act.error = '';
-  act.solicitud = nuevaSolicitud();
+  act.solicitud = solicitudConQuien(nuevaSolicitud(), quien);
   act.desde = new Date().toISOString();
   guardarAct();
   pintarAct();
@@ -1327,7 +1486,7 @@ async function onAprobar() {
   } catch (err) {
     if (gen !== actGeneracion) return;
     act.fase = 'error';
-    act.error = sanear(err?.message || 'No se ha podido publicar.', acceso?.token);
+    act.error = textoFalloAct(err, 'publicar');
     act.runUrl = err?.runUrl || '';
     guardarAct();
     pintarAct();
@@ -1342,6 +1501,7 @@ async function onDescartar() {
     if (acceso) await descartar(clienteAct());
     act.fase = acceso ? 'pdfs' : 'clave';
     act.informe = null;
+    act.pendienteInfo = null;
     act.runUrl = '';
     limpiarAct();
   } catch (err) {
@@ -1608,10 +1768,17 @@ function onClick(ev) {
     if (tipo === 'olvidar-act') {
       ev.preventDefault();
       acceso = null;
-      act.fase = 'clave';
-      act.error = '';
-      act.informe = null;
+      estadoAct.fase = 'clave';
+      estadoAct.error = '';
+      estadoAct.informe = null;
       borrarAccesoEnvuelto().then(() => pintarAct());
+      return;
+    }
+    if (tipo === 'quitar-pdf') {
+      ev.preventDefault();
+      estadoAct.archivos.splice(Number(act.dataset.i) || 0, 1);
+      estadoAct.avisosPdf = [];
+      pintarAct();
       return;
     }
     if (tipo === 'aprobar-act') {
@@ -1626,10 +1793,12 @@ function onClick(ev) {
     }
     if (tipo === 'reintentar-act') {
       ev.preventDefault();
-      act.fase = acceso ? 'pdfs' : 'clave';
-      act.error = '';
-      act.runUrl = '';
-      act.informe = null;
+      estadoAct.fase = acceso ? 'pdfs' : 'clave';
+      estadoAct.error = '';
+      estadoAct.consejo = '';
+      estadoAct.runUrl = '';
+      estadoAct.informe = null;
+      limpiarAct();
       pintarAct();
       return;
     }
@@ -2171,6 +2340,33 @@ async function iniciar() {
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('input', onInput);
+  document.addEventListener('change', (ev) => {
+    if (ev.target?.id === 'pdfs') {
+      anadirPdfs(ev.target.files);
+      ev.target.value = '';   // permite volver a elegir el mismo archivo
+    }
+  });
+  // Arrastrar PDF desde el Explorador de archivos. En «Actualizar fichas» nunca se deja que el navegador
+  // abra el PDF soltado (la PWA perdería la pantalla).
+  const zona = (ev) => ev.target?.closest?.('.zona-pdf');
+  const conArchivos = (ev) => [...(ev.dataTransfer?.types || [])].includes('Files');
+  for (const tipoEv of ['dragenter', 'dragover']) {
+    document.addEventListener(tipoEv, (ev) => {
+      if (state.ruta?.vista !== 'actualizar' || !conArchivos(ev)) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = zona(ev) && act.fase === 'pdfs' ? 'copy' : 'none';
+      document.querySelector('.zona-pdf')?.classList.toggle('encima', !!zona(ev));
+    });
+  }
+  document.addEventListener('dragleave', (ev) => {
+    if (zona(ev) && !zona({ target: ev.relatedTarget })) zona(ev).classList.remove('encima');
+  });
+  document.addEventListener('drop', (ev) => {
+    if (state.ruta?.vista !== 'actualizar' || !conArchivos(ev)) return;
+    ev.preventDefault();
+    document.querySelector('.zona-pdf')?.classList.remove('encima');
+    if (zona(ev)) anadirPdfs(ev.dataTransfer.files);
+  });
   document.addEventListener('keydown', onKey);
   document.addEventListener('focusout', (ev) => {
     if (ev.target?.id !== 'q') return;

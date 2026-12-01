@@ -7,7 +7,9 @@ import { tmpdir } from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { abrirAcceso, crearSobreAcceso } from '../js/acceso.js';
-import { cifrarEntrada, leerPdfs } from '../js/actualizar.js';
+import {
+  cifrarEntrada, leerPdfs, clasificarPdf, fechaDeNombre, juntarPdfs, registroPublicacion, solicitudConQuien,
+} from '../js/actualizar.js';
 import { abrirPaquete } from '../js/descifrar.js';
 import {
   crearCliente, mensajeFallo, reemplazarPendiente, sanear,
@@ -185,6 +187,34 @@ ok(!workflow.includes('echo "$PT_PASSWORD"') && !workflow.includes('echo ${PT_PA
 ok(workflow.includes('datos.enc formato.json') || workflow.includes('datos.enc') && workflow.includes('formato.json'), 'el flujo publica el paquete');
 ok(workflow.includes('actualizacion-pendiente'), 'el flujo usa la rama pendiente');
 ok(!workflow.includes('/releases'), 'el flujo ya no usa releases');
+
+ok(solicitudConQuien('a12', 'Jorge Quesada Ortega') === 'a12 · Jorge Quesada Ortega' && solicitudConQuien('a12', '') === 'a12', 'quién aprueba viaja en la solicitud');
+// Subida desde el PC (01/12/2026): grupos por nombre, juntar selecciones, registro visible.
+ok(clasificarPdf('261130 Informe Alcolea Aséptico.pdf') === 'Asépticos', 'reconoce asépticos (singular, con tilde)');
+ok(clasificarPdf('261123 Informe Alcolea No Asépticos.pdf') === 'No asépticos', 'reconoce no asépticos');
+ok(clasificarPdf('INFORME NO ASEPTICOS.PDF') === 'No asépticos', 'reconoce sin tildes y en mayúsculas');
+ok(fechaDeNombre('261130 Informe.pdf') === '30/11/2026', 'fecha del informe por el nombre');
+const fA = { name: '261130 Informe Alcolea Aséptico.pdf', type: 'application/pdf', size: 10 };
+const fN = { name: '261123 Informe Alcolea No Asépticos.pdf', type: 'application/pdf', size: 10 };
+const fA2 = { name: '261201 Informe Alcolea Asépticos.pdf', type: 'application/pdf', size: 10 };
+let j = juntarPdfs([], [fA]);
+j = juntarPdfs(j.lista, [fN]);
+ok(j.lista.length === 2, 'elegir uno y luego otro conserva los dos (antes el segundo borraba el primero)');
+j = juntarPdfs(j.lista, [fA2]);
+ok(j.lista.length === 2 && j.lista.includes(fA2) && !j.lista.includes(fA) && j.avisos.length === 1, 'un PDF del mismo grupo sustituye al anterior y avisa');
+ok(juntarPdfs([], [{ name: 'foto.jpg', type: 'image/jpeg' }]).lista.length === 0, 'no añade lo que no es PDF');
+let mismo = '';
+try { await leerPdfs([fA, fA2]); } catch (err) { mismo = err.code; }
+ok(mismo === 'pdf', 'rechaza dos PDF del mismo grupo antes de subir');
+const reg = registroPublicacion({ fuentes: ['261130 Informe Alcolea Aséptico.pdf'], datos_generados: '2026-12-01 07:41:29', generado: '2026-12-01T07:42:34+01:00', publicacion: { fecha: '2026-12-01T09:00:00+01:00', por: 'Jorge Quesada Ortega', via: 'web' } });
+ok(reg.por === 'Jorge Quesada Ortega' && reg.pdfs[0].fecha === '30/11/2026' && reg.publicado.startsWith('2026-12-01T09'), 'registro de la última actualización');
+ok(registroPublicacion({ fuentes: [], generado: 'x' }).por === '', 'sin publicacion: no inventa quién');
+const vPdfs = htmlActualizar({ fase: 'pdfs', archivos: [{ nombre: fA.name, grupo: 'Asépticos', mb: '7,5' }] });
+ok(vPdfs.includes('zona-pdf') && vPdfs.includes('Elegir PDF') && vPdfs.includes('Enviar el PDF a revisión'), 'zona de arrastrar, botón y lista de PDF');
+const vInf = htmlActualizar({ fase: 'informe', informe: { cambios: { resumen: {}, modificados: Array.from({ length: 30 }, (_, i) => ({ sap: String(i), campos: [] })) }, doc: {} }, quien: 'Jorge' });
+ok(vInf.indexOf('aprobar-act') < vInf.indexOf('Modificadas</h2>'), '«Aprobar y publicar» está antes de la lista de cambios');
+const ci = readFileSync(new URL('../updater/ci_actualizar.py', import.meta.url), 'utf8');
+ok(ci.includes('registrar_publicacion(salida / "formato.json")') && ci.includes('GITHUB_EVENT_PATH'), 'el CI registra quién y cuándo publica');
 
 if (fallos.length) {
   console.error('FALLOS');

@@ -280,7 +280,7 @@ function listaCodigosGuardados(productosLista, vacio) {
   return `<ul class="recientes">${productosLista.map((p) => `<li><a href="?sap=${encodeURIComponent(p.codigo_sap)}"><span class="badge">SAP ${esc(p.codigo_sap)}</span><strong>${esc(p.producto)}</strong></a></li>`).join('')}</ul>`;
 }
 
-export function htmlInicio({ fechaHumana, bruto, stats, formatos, familias, marcas, recientes, favoritos = [], abiertas = [], fuentes }) {
+export function htmlInicio({ fechaHumana, bruto, stats, formatos, familias, marcas, recientes, favoritos = [], abiertas = [], fuentes, registro = null }) {
   const maxF = Math.max(...formatos.map(([, n]) => n), 1);
   const maxFam = Math.max(...familias.map(([, n]) => n), 1);
   const barras = (items, max, clave) => items.map(([valor, n]) => `
@@ -332,10 +332,10 @@ export function htmlInicio({ fechaHumana, bruto, stats, formatos, familias, marc
       <p class="nota">La fecha es la que imprime la ficha, sin reinterpretar el día.</p>
       <ul class="recientes">${recientes.map((p) => `<li><a href="?sap=${encodeURIComponent(p.codigo_sap)}"><span class="badge">${esc(p.fecha)}</span><span class="badge">Ed. ${esc(p.edicion)}</span><strong>${esc(p.codigo_sap)}</strong> ${esc(p.producto)}</a></li>`).join('')}</ul>
     </section>
-    <section class="panel">
+    ${registro ? htmlRegistro(registro) : `<section class="panel">
       <h2>Origen del paquete</h2>
       <ul class="fuentes">${(fuentes || []).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-    </section>`;
+    </section>`}`;
 }
 
 export function htmlBuscar(ctx) {
@@ -756,9 +756,9 @@ function valorCambio(valor) {
   try { return JSON.stringify(valor); } catch { return String(valor); }
 }
 
-export function htmlNovedades(cambios) {
+export function htmlNovedades(cambios, registro = null) {
   if (!cambios) {
-    return `<section><h1>Novedades</h1><p class="lead">Versión inicial: sin cambios registrados.</p></section>`;
+    return `<section><h1>Novedades</h1><p class="lead">Versión inicial: sin cambios registrados.</p>${htmlRegistro(registro)}</section>`;
   }
   const resumen = cambios.resumen || {};
   const bloque = (titulo, items, modificado) => {
@@ -772,6 +772,7 @@ export function htmlNovedades(cambios) {
   return `<section>
     <h1>Novedades</h1>
     <p class="lead">De ${esc(cambios.fecha_anterior || '—')} a ${esc(cambios.fecha_actual || '—')}.</p>
+    ${htmlRegistro(registro)}
     <div class="stats">
       <div class="stat stat-quiet"><b>${Number(resumen.altas) || 0}</b><span>Altas</span></div>
       <div class="stat stat-quiet"><b>${Number(resumen.bajas) || 0}</b><span>Bajas</span></div>
@@ -797,44 +798,113 @@ function listaIncidencias(titulo, items) {
   return `<section class="panel"><h2>${esc(titulo)}</h2><ul class="novedades">${items.map((item) => `<li><strong>SAP ${esc(item.sap || '')}</strong> ${esc(item.denominacion || '')}<span class="inc-linea">${esc(item.tipo || '')}${item.campo ? ` · ${esc(item.campo)}` : ''}${item.detalle ? ` · ${esc(item.detalle)}` : ''}</span></li>`).join('')}</ul></section>`;
 }
 
+/** Fecha ISO o «AAAA-MM-DD hh:mm:ss» → «01/12/2026 07:42» (hora de Madrid). */
+export function fechaHora(v) {
+  if (!v) return '';
+  const t = /[zZ]|[+-]\d\d:?\d\d$/.test(v) ? Date.parse(v) : Date.parse(String(v).replace(' ', 'T'));
+  if (Number.isNaN(t)) return String(v);
+  return new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(t)).replace(',', '');
+}
+
+/** «Última actualización»: fecha de los PDF, de los datos y de la publicación, y quién la aprobó. */
+export function htmlRegistro(reg, { titulo = 'Última actualización', compacto = false } = {}) {
+  if (!reg) return '';
+  const pdfs = reg.pdfs.map((f) => `<li><strong>${esc(f.grupo || 'PDF')}</strong>: ${esc(f.nombre)}${f.fecha ? ` <span class="badge">informe del ${esc(f.fecha)}</span>` : ''}</li>`).join('');
+  const filas = [
+    ['Publicado', reg.publicado ? `${fechaHora(reg.publicado)} (hora de Madrid)` : '—'],
+    ['Aprobado por', reg.por || 'Sin registrar (publicación anterior a este registro)'],
+    ['Datos extraídos', reg.datos ? fechaHora(reg.datos) : '—'],
+  ];
+  if (reg.via) filas.push(['Cómo', reg.via]);
+  return `<section class="panel registro"${compacto ? ' data-compacto' : ''}>
+    <h2>${esc(titulo)}</h2>
+    <ul class="fuentes">${pdfs}</ul>
+    <dl class="kv">${filas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  </section>`;
+}
+
+const PASOS_ACT = [['subida', 'Subir'], ['revisando', 'Revisar'], ['informe', 'Aprobar'], ['publicado', 'Publicado']];
+function pasosAct(actual) {
+  const i = PASOS_ACT.findIndex(([id]) => id === actual);
+  return `<ol class="pasos" aria-label="Pasos">${PASOS_ACT.map(([id, et], k) => `<li class="${k < i ? 'hecho' : ''} ${k === i ? 'actual' : ''}"${k === i ? ' aria-current="step"' : ''}><span>${k + 1}</span> ${esc(et)}</li>`).join('')}</ol>`;
+}
+
+function botonesAprobar(m, abajo) {
+  return `<div class="acciones aprobar-barra${abajo ? ' abajo' : ''}">
+      <button type="button" class="btn btn-primary btn-grande" data-act="aprobar-act" ${m.ocupado ? 'disabled' : ''}>Aprobar y publicar</button>
+      <button type="button" class="btn btn-ghost" data-act="descartar-act" ${m.ocupado ? 'disabled' : ''}>Descartar</button>
+    </div>`;
+}
+
 export function htmlActualizar(m) {
   const fase = m.fase || 'clave';
   const runUrl = /^https:\/\/github\.com\//.test(m.runUrl || '') ? m.runUrl : '';
-  const error = m.error ? `<p class="error" role="alert">${esc(m.error)}</p>${runUrl ? `<p><a href="${esc(runUrl)}" target="_blank" rel="noopener">Ver la ejecución</a></p>` : ''}` : '';
+  const error = m.error ? `<div class="error-act" role="alert"><p class="error">${esc(m.error)}</p>${m.consejo ? `<p class="hint">${esc(m.consejo)}</p>` : ''}${runUrl ? `<p><a href="${esc(runUrl)}" target="_blank" rel="noopener">Ver la ejecución en GitHub</a></p>` : ''}</div>` : '';
+  const registro = m.registro ? htmlRegistro(m.registro, { titulo: 'Publicado ahora en la web', compacto: true }) : '';
   if (fase === 'clave') {
     return `<section class="actualizar">
       <h1>Actualizar fichas</h1>
+      ${pasosAct('subida')}
       <p class="lead">La clave de actualización no es la contraseña de las fichas. Solo abre el acceso para enviar PDF nuevos.</p>
       <form id="form-acceso">
         <label for="clave-act">Clave de actualización</label>
         <input id="clave-act" name="clave" type="password" autocomplete="current-password" required ${m.ocupado ? 'disabled' : ''} autofocus>
-        <label class="check"><input type="checkbox" name="recordar" ${m.ocupado ? 'disabled' : ''}> Recordar en este dispositivo</label>
+        <label class="check"><input type="checkbox" name="recordar" checked ${m.ocupado ? 'disabled' : ''}> Recordar en este dispositivo</label>
         <p class="hint">Se guarda una clave que el navegador no puede exportar. El token no se muestra ni se escribe en claro.</p>
         <button class="btn btn-primary" type="submit" ${m.ocupado ? 'disabled aria-busy="true"' : ''}>${m.ocupado ? 'Comprobando…' : 'Continuar'}</button>
         ${error}
       </form>
+      ${registro}
+    </section>`;
+  }
+  if (fase === 'buscando') {
+    return `<section class="actualizar">
+      <h1>Actualizar fichas</h1>
+      ${pasosAct('subida')}
+      <p class="lead" role="status">Comprobando si hay una revisión pendiente…</p>
     </section>`;
   }
   if (fase === 'pdfs') {
+    const archivos = m.archivos || [];
+    const grupos = archivos.map((a) => a.grupo).filter(Boolean);
+    const faltan = ['Asépticos', 'No asépticos'].filter((g) => !grupos.includes(g));
+    const chips = archivos.length ? `<ul class="pdf-lista">${archivos.map((a, i) => `<li>
+        <span class="pdf-ico" aria-hidden="true">PDF</span>
+        <span class="pdf-nom"><strong>${esc(a.nombre)}</strong><span>${esc(a.grupo || 'Grupo: se comprobará en la revisión')}${a.fecha ? ` · informe del ${esc(a.fecha)}` : ''} · ${esc(a.mb)} MB</span></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="quitar-pdf" data-i="${i}" aria-label="Quitar ${esc(a.nombre)}">Quitar</button>
+      </li>`).join('')}</ul>` : '';
+    const nota = archivos.length && archivos.length < 2 && faltan.length
+      ? `<p class="hint">Puedes enviar solo este, o añadir también el de ${esc(faltan.map((g) => g.toLowerCase()).join(' y '))}. Del grupo que no envíes se conservan las fichas publicadas.</p>` : '';
     return `<section class="actualizar">
       <h1>Actualizar fichas</h1>
-      <p class="lead">Elige uno o dos PDF del informe de Access: asépticos, no asépticos, o los dos. Se cifran en este dispositivo y no se suben en claro.</p>
+      ${pasosAct('subida')}
       <form id="form-pdfs">
         ${m.pideClaveApp ? `<label for="clave-app">Contraseña de la aplicación</label><input id="clave-app" name="clave-app" type="password" autocomplete="current-password" required><p class="hint">Hace falta para cifrar los PDF. No se guarda.</p>` : ''}
         ${m.enApp ? `<p class="aviso-app" role="note"><strong>Desde la app Android no se pueden elegir PDF.</strong> La app no abre el selector de archivos. Hazlo desde Chrome del móvil o desde el PC en jorgefausto0074-pc.github.io/fichas-producto-alcolea (menú «Actualizar fichas»).</p>` : ''}
-        <label for="pdfs">PDF</label>
-        <input id="pdfs" name="pdfs" type="file" accept="application/pdf,.pdf" multiple required>
+        <div class="zona-pdf" tabindex="-1">
+          <p class="zona-t"><strong>Arrastra aquí los PDF</strong> desde el Explorador de archivos</p>
+          <p class="zona-o">o</p>
+          <label class="btn btn-primary" for="pdfs">Elegir PDF…</label>
+          <input id="pdfs" class="sr-file" name="pdfs" type="file" accept="application/pdf,.pdf" multiple>
+          <p class="hint">Los dos a la vez (Ctrl + clic) o uno y luego el otro. El de asépticos y el de no asépticos se reconocen solos.</p>
+        </div>
+        ${chips}
+        ${(m.avisosPdf || []).map((a) => `<p class="hint aviso-pdf">${esc(a)}</p>`).join('')}
+        ${nota}
         <div class="acciones">
-          <button class="btn btn-primary" type="submit" ${m.ocupado ? 'disabled aria-busy="true"' : ''}>Enviar a revisión</button>
+          <button class="btn btn-primary btn-grande" type="submit" ${m.ocupado || !archivos.length ? 'disabled' : ''} ${m.ocupado ? 'aria-busy="true"' : ''}>${archivos.length ? `Enviar ${archivos.length === 1 ? 'el PDF' : 'los 2 PDF'} a revisión` : 'Enviar a revisión'}</button>
           <button class="btn btn-ghost" type="button" data-act="olvidar-act">Olvidar la clave de actualización</button>
         </div>
+        <p class="hint">Se cifran en este dispositivo antes de subir. Nada se publica hasta que pulses «Aprobar y publicar».</p>
         ${error}
       </form>
+      ${registro}
     </section>`;
   }
   if (fase === 'clave-app') {
     return `<section class="actualizar">
       <h1>Abrir el informe</h1>
+      ${pasosAct('informe')}
       <p class="lead">La revisión ha terminado. Escribe la contraseña de la aplicación para ver las altas, las bajas y los cambios.</p>
       <form id="form-clave-app">
         <label for="clave-app">Contraseña de la aplicación</label>
@@ -845,17 +915,23 @@ export function htmlActualizar(m) {
       </form>
     </section>`;
   }
-  if (fase === 'subida' || fase === 'revisando' || fase === 'publicando') {
-    const pasos = fase === 'publicando'
-      ? [['publicando', 'Publicando'], ['publicado', 'Publicado']]
-      : [['subida', 'Subida'], ['revisando', 'Revisando'], ['informe', 'Informe']];
-    const orden = pasos.map(([id]) => id);
-    const actual = orden.indexOf(fase);
+  if (fase === 'subida' || fase === 'revisando' || fase === 'publicando' || fase === 'esperando-web') {
+    const paso = fase === 'subida' ? 'subida' : fase === 'revisando' ? 'revisando' : 'publicado';
+    const ayuda = {
+      subida: 'Cifrando y subiendo. No cierres la ventana hasta que pase a «Revisar».',
+      revisando: 'Suele tardar 1 o 2 minutos (como mucho 7). Puedes cerrar la ventana: al volver a «Actualizar fichas» seguirás aquí.',
+      publicando: 'GitHub está generando y publicando el paquete nuevo. Puedes cerrar la ventana.',
+      'esperando-web': 'Ya está publicado. Esperando a que la web sirva el paquete nuevo (1 o 2 minutos).',
+    }[fase];
     return `<section class="actualizar">
       <h1>Actualizar fichas</h1>
-      <ol class="pasos">${pasos.map(([id, etiqueta], i) => `<li class="${i < actual ? 'hecho' : ''} ${i === actual ? 'actual' : ''}">${esc(etiqueta)}</li>`).join('')}</ol>
-      <p class="lead" role="status">${esc(m.texto || '')}</p>
-      ${fase === 'revisando' ? '<p class="hint">Suele tardar entre 2 y 7 minutos. Puedes dejar esta pantalla abierta.</p>' : ''}
+      ${pasosAct(paso)}
+      <div class="estado-act" role="status" aria-live="polite">
+        <span class="girando" aria-hidden="true"></span>
+        <p class="lead">${esc(m.texto || '')}</p>
+      </div>
+      <p class="hint">${esc(ayuda)}</p>
+      ${runUrl ? `<p class="hint"><a href="${esc(runUrl)}" target="_blank" rel="noopener">Ver la ejecución en GitHub</a></p>` : ''}
     </section>`;
   }
   if (fase === 'informe') {
@@ -863,32 +939,41 @@ export function htmlActualizar(m) {
     const doc = m.informe?.doc || {};
     const resumen = cambios?.resumen || {};
     const avisos = doc.revision?.avisos || [];
+    const pdfs = doc.revision?.pdfs || [];
+    const pend = m.pendienteInfo;
     return `<section class="actualizar">
-      <h1>Informe de la revisión</h1>
-      <p class="lead">De ${esc(cambios?.fecha_anterior || '—')} a ${esc(cambios?.fecha_actual || '—')}.</p>
-      ${avisos.length ? `<div class="aviso-act" role="note">${avisos.map((a) => `<p>${esc(a)}</p>`).join('')}</div>` : ''}
+      <h1>Lista para aprobar</h1>
+      ${pasosAct('informe')}
+      <p class="lead">${pend?.subida ? `PDF enviados el ${esc(fechaHora(pend.subida))}. ` : ''}Revisión del ${esc(fechaHora(cambios?.fecha_actual) || '—')}: compara con las fichas publicadas del ${esc(fechaHora(cambios?.fecha_anterior) || '—')}.</p>
+      ${pdfs.length ? `<ul class="fuentes pdf-revisados">${pdfs.map((f) => `<li><strong>${esc(f.grupo || '')}</strong>: ${esc(f.nombre_original || f.destino || '')} · ${Number(f.fichas) || 0} fichas, ${Number(f.paginas) || 0} páginas</li>`).join('')}</ul>` : ''}
       <div class="stats">
         <div class="stat stat-quiet"><b>${Number(resumen.altas) || 0}</b><span>Altas</span></div>
         <div class="stat stat-quiet"><b>${Number(resumen.bajas) || 0}</b><span>Bajas</span></div>
         <div class="stat stat-quiet"><b>${Number(resumen.modificados) || 0}</b><span>Modificadas</span></div>
       </div>
+      ${avisos.length ? `<div class="aviso-act" role="note">${avisos.map((a) => `<p>${esc(a)}</p>`).join('')}</div>` : ''}
+      <div class="aprobar-caja">
+        <label for="quien">Aprobado por</label>
+        <input id="quien" name="quien" type="text" maxlength="80" autocomplete="name" value="${esc(m.quien || '')}">
+        ${botonesAprobar(m, false)}
+        <p class="hint">Revisa abajo los cambios. Al aprobar se publican en la web y en la app, y queda registrado quién y cuándo.</p>
+      </div>
+      ${error}
       ${bloqueCambios('Altas', cambios?.altas || [], false)}
       ${bloqueCambios('Bajas', cambios?.bajas || [], false)}
       ${bloqueCambios('Modificadas', cambios?.modificados || [], true)}
       ${listaIncidencias('Incidencias nuevas', doc.incidencias_nuevas)}
       ${listaIncidencias('Incidencias resueltas', doc.incidencias_resueltas)}
-      <div class="acciones">
-        <button type="button" class="btn btn-primary" data-act="aprobar-act" ${m.ocupado ? 'disabled' : ''}>Aprobar y publicar</button>
-        <button type="button" class="btn btn-ghost" data-act="descartar-act" ${m.ocupado ? 'disabled' : ''}>Descartar</button>
-      </div>
-      ${error}
+      ${botonesAprobar(m, true)}
     </section>`;
   }
   if (fase === 'publicado') {
     return `<section class="actualizar">
       <h1>Publicado</h1>
-      <p class="lead">Las fichas nuevas ya están en la web. Recarga para descargarlas.</p>
-      <button type="button" class="btn btn-primary" data-act="recargar-act">Recargar las fichas</button>
+      ${pasosAct('publicado')}
+      <p class="lead">Las fichas nuevas ya están en la web y en la app.</p>
+      <button type="button" class="btn btn-primary btn-grande" data-act="recargar-act">Cargar las fichas nuevas</button>
+      ${registro}
     </section>`;
   }
   return `<section class="actualizar">

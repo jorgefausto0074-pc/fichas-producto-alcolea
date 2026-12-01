@@ -38,5 +38,14 @@
  "bytes_texto_plano": 13401270,
  "bytes_cifrado": 13401286,
  "sha256_texto_plano": "c09ee6f22954836a52b909aa40138c125326f63ae0e62d622957b417152e2961",
- "sha256_datos_enc": "b90beef1b47fca1967d7c7ed9adc31a42840b64f5268f384180764734edd72e4"
+ "sha256_datos_enc": "b90beef1b47fca1967d7c7ed9adc31a42840b64f5268f384180764734edd72e4",
+ "publicacion": {
+  "fecha": "2026-12-01T08:59:18+01:00",
+  "por": "Bot Productos Refresco Iberia, a petición de Jorge Quesada Ortega",
+  "via": "Publicación por el bot de Calidad (actualizar.py)",
+  "pdfs": [
+   "261123 Informe Alcolea No Asépticos.pdf",
+   "261130 Informe Alcolea Aséptico.pdf"
+  ]
+ }
 }

@@ -1008,3 +1008,35 @@ html.planta .medida-juicio.es-fuera { border-width: 3px; }
 .gal-puntos { gap: 4px; }
 .buscar-filtros-h { margin: 1.4rem 0 .5rem; font-size: 1.15rem; color: var(--navy); }
 @media print { .gal-flecha, .gal-puntos { display: none !important; } }
+
+/* Actualizar fichas: zona para arrastrar PDF, lista, progreso y aprobar (01/12/2026). */
+.sr-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.zona-pdf { position: relative; display: grid; justify-items: center; gap: .35rem; text-align: center; padding: 1.6rem 1rem; border: 2px dashed #9fb0d6; border-radius: 16px; background: #f6f8fd; transition: background .15s, border-color .15s; }
+.zona-pdf.encima { border-color: var(--orange); background: #fff4ef; }
+.zona-pdf .zona-t { margin: 0; font-size: 1.05rem; color: var(--navy); }
+.zona-pdf .zona-o { margin: 0; color: #6b7690; }
+.zona-pdf:focus-within label.btn { outline: 3px solid rgba(8, 61, 196, .3); outline-offset: 2px; }
+.pdf-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.pdf-lista li { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; border-radius: 12px; background: #fff; border: 1px solid #dde3f0; }
+.pdf-ico { flex: none; font-size: .72rem; font-weight: 800; color: #fff; background: #d6452f; border-radius: 6px; padding: .35rem .4rem; }
+.pdf-nom { flex: 1; display: grid; min-width: 0; }
+.pdf-nom strong { overflow-wrap: anywhere; }
+.pdf-nom span { font-size: .85rem; color: #52607d; }
+.btn-sm { padding: .35rem .7rem; min-height: 0; font-size: .85rem; }
+.btn-grande { font-size: 1.05rem; padding: .8rem 1.4rem; }
+.aviso-pdf { color: #8a4b00; }
+.pasos li span { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: rgba(255, 255, 255, .35); font-size: .8rem; margin-right: .2rem; }
+.estado-act { display: flex; align-items: center; gap: .8rem; padding: 1rem 1.1rem; border-radius: 14px; background: #fff; box-shadow: var(--shadow); }
+.estado-act .lead { margin: 0; }
+.girando { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 3px solid #dde3f0; border-top-color: var(--orange); animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .girando { animation: none; border-top-color: var(--orange); } }
+.aprobar-caja { display: grid; gap: .5rem; margin: 1rem 0; padding: 1rem 1.1rem; border-radius: 14px; background: #fff; border-top: 6px solid var(--orange); box-shadow: var(--shadow); }
+.aprobar-caja input { max-width: 22rem; padding: .55rem .7rem; border: 1px solid #c9d2e6; border-radius: 10px; font: inherit; }
+.aprobar-barra.abajo { margin-top: 1rem; }
+.pdf-revisados { margin: .2rem 0 1rem; }
+.error-act { margin-top: .6rem; }
+.error-act .error { margin: 0; }
+.registro .badge { margin-left: .3rem; }
+.actualizar .registro { margin-top: 1.2rem; }
+@media print { .aprobar-barra { display: none; } }

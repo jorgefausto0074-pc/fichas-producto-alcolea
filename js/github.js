@@ -105,11 +105,24 @@ export function crearCliente({ fetch: fetchImpl = globalThis.fetch, token, repo 
       return bytes;
     },
     async dispatch(modo, solicitud) {
+      const inputs = { modo, solicitud };
       await pedir(`${API}/repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref: 'main', inputs: { modo, solicitud } }),
+        body: JSON.stringify({ ref: 'main', inputs }),
       });
+    },
+    // Fecha de subida de la revisión pendiente (commit de la rama, sin datos).
+    async fechaPendiente(pendiente) {
+      const c = await pedirOpcional(`${API}/repos/${repo}/git/commits/${pendiente.sha}`);
+      return c?.committer?.date || c?.author?.date || '';
+    },
+    // Paso en curso de una ejecución, para enseñar el progreso en vivo.
+    async pasoEnCurso(runId) {
+      const data = await pedirOpcional(`${API}/repos/${repo}/actions/runs/${runId}/jobs`);
+      const job = (data?.jobs || [])[0];
+      const paso = (job?.steps || []).find((st) => st.status === 'in_progress');
+      return paso?.name || '';
     },
     async runs() {
       return pedir(`${API}/repos/${repo}/actions/workflows/${WORKFLOW}/runs?per_page=15`);
@@ -135,15 +148,32 @@ export function nuevaSolicitud() {
   return `a${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-export async function esperarRun(gh, { solicitud, desde, esperar = (ms) => new Promise((r) => setTimeout(r, ms)), intervalo = 4000, limite = 90 }) {
+export async function esperarRun(gh, {
+  solicitud, desde, esperar = (ms) => new Promise((r) => setTimeout(r, ms)), intervalo = 4000, limite = 90, progreso = null,
+}) {
   const inicio = Date.parse(desde) - 15000;
   let visto = null;
+  let fallosRed = 0;
   for (let i = 0; i < limite; i += 1) {
-    const data = await gh.runs();
+    let data;
+    try {
+      data = await gh.runs();
+      fallosRed = 0;
+    } catch (err) {
+      // Un corte de red puntual (wifi, suspensión del PC) no debe tirar la revisión: se reintenta.
+      if (err?.status || (fallosRed += 1) > 5) throw err;
+      await esperar(intervalo);
+      continue;
+    }
     const runs = data.workflow_runs || [];
     visto = runs.find((r) => String(r.name || '').includes(solicitud) || String(r.display_title || '').includes(solicitud))
       || runs.find((r) => r.event === 'workflow_dispatch' && Date.parse(r.created_at) >= inicio);
     if (visto && visto.status === 'completed') return visto;
+    if (progreso) {
+      let paso = '';
+      if (visto?.status === 'in_progress' && gh.pasoEnCurso) paso = await gh.pasoEnCurso(visto.id).catch(() => '');
+      progreso({ run: visto, paso });
+    }
     await esperar(intervalo);
   }
   if (visto) return visto;
@@ -155,7 +185,7 @@ export function mensajeFallo({ resultado, run }) {
   const codigo = resultado?.codigo;
   if (codigo === 2 || codigo === '2') {
     return {
-      texto: 'No se ha aceptado el PDF. Tiene que ser un informe de Access de Alcolea, de asépticos o de no asépticos, y no los dos del mismo grupo.',
+      texto: 'No se ha aceptado el PDF. Tiene que ser el informe de Access de Alcolea (asépticos, no asépticos o los dos), y no dos del mismo grupo. No se ha publicado nada.',
       url,
     };
   }
@@ -165,5 +195,8 @@ export function mensajeFallo({ resultado, run }) {
       url,
     };
   }
-  return { texto: 'La ejecución ha fallado.', url };
+  return {
+    texto: 'La revisión en GitHub ha fallado. No se ha publicado nada. Vuelve a enviar los PDF; si vuelve a fallar, avisa al bot de Calidad con el enlace de la ejecución.',
+    url,
+  };
 }
