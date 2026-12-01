@@ -1,4 +1,4 @@
-const SHELL = 'fichas-shell-v14';
+const SHELL = 'fichas-shell-v15';
 const DATOS = 'fichas-datos-v1';
 const BASE = new URL('./', self.location);
 
