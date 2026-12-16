@@ -1,5 +1,5 @@
-const SHELL = 'sopladora-shell-v18';
-const DATOS = 'sopladora-datos-v1';
+const SHELL = 'sopladora-shell-v19';
+const DATOS = 'sopladora-datos-v2';
 const BASE = new URL('./', self.location);
 
 const SHELL_FILES = [

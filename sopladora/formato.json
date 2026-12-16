@@ -2,10 +2,10 @@
  "formato": "RPTB",
  "version_contenedor": 1,
  "iteraciones": 600000,
- "sal_hex": "6674687dd8ec4332f1cd3e14e82752ce",
- "iv_hex": "4bc5841437faca79b9117d05",
+ "sal_hex": "7e9be6fcd7b2fb01df32230db99469e1",
+ "iv_hex": "4ab8b3a9d476becd10f8b8d7",
  "tipo": "sopladora",
- "sha256_datos_enc": "726b24f94bcdbcc99857ee37cb4f5656b4866eb2015036cc2beb7c96f5d14de7",
+ "sha256_datos_enc": "4ada3f7903d969d8a5a871572f62d97c1b38e2625681239b219e627c7bf84658",
  "edicion": "15",
  "fecha_portada": "24/11/2026",
  "fuentes": [
